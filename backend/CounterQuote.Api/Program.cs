@@ -1,5 +1,7 @@
+using System.Text.Json;
 using CounterQuote.Api.Data;
 using CounterQuote.Api.Models;
+using CounterQuote.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,9 +24,43 @@ using (var scope = app.Services.CreateScope())
 
     if (!db.Jobs.Any())
     {
+        var kitchenLayout = new CounterLayout
+        {
+            Shape = ShapeType.LShape,
+            Dimensions = new CounterDimensions { MainLength = 108.0, MainDepth = 25.5, ReturnLength = 72.0, ReturnDepth = 25.5 },
+            EdgeProfile = "Eased",
+            Cutouts = new CutoutConfig { SinkType = "Undermount", FaucetHoles = 2 }
+        };
+        var kitchenQuote = QuoteCalculator.Calculate(kitchenLayout, "Granite");
+
+        var bathLayout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60.0, Depth = 22.0 },
+            EdgeProfile = "Bevel",
+            Cutouts = new CutoutConfig { SinkType = "Undermount", FaucetHoles = 1 }
+        };
+        var bathQuote = QuoteCalculator.Calculate(bathLayout, "Quartz");
+
         db.Jobs.AddRange(
-            new Job { CustomerName = "Sample: Kitchen", Material = "Granite", CreatedDate = DateTime.UtcNow },
-            new Job { CustomerName = "Sample: Bathroom", Material = "Quartz", CreatedDate = DateTime.UtcNow });
+            new Job
+            {
+                CustomerName = "Sample: Kitchen",
+                Material = "Granite",
+                CreatedDate = DateTime.UtcNow,
+                LayoutJson = JsonSerializer.Serialize(kitchenLayout),
+                QuoteTotal = kitchenQuote.Total,
+                RatesUsedJson = JsonSerializer.Serialize(kitchenQuote.RatesUsed)
+            },
+            new Job
+            {
+                CustomerName = "Sample: Bathroom",
+                Material = "Quartz",
+                CreatedDate = DateTime.UtcNow,
+                LayoutJson = JsonSerializer.Serialize(bathLayout),
+                QuoteTotal = bathQuote.Total,
+                RatesUsedJson = JsonSerializer.Serialize(bathQuote.RatesUsed)
+            });
         db.SaveChanges();
     }
 }

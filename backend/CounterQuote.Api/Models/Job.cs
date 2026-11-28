@@ -12,4 +12,10 @@ public class Job
     public string Material { get; set; } = "";
 
     public DateTime CreatedDate { get; set; }
+
+    public string LayoutJson { get; set; } = "";
+
+    public decimal QuoteTotal { get; set; }
+
+    public string RatesUsedJson { get; set; } = "";
 }

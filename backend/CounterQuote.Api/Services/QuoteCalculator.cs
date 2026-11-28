@@ -1,0 +1,185 @@
+namespace CounterQuote.Api.Services;
+
+public class QuoteLineItem
+{
+    public string Category { get; set; } = "";
+    public string Description { get; set; } = "";
+    public decimal Quantity { get; set; }
+    public string Unit { get; set; } = "";
+    public decimal UnitRate { get; set; }
+    public decimal Amount { get; set; }
+}
+
+public class QuoteResult
+{
+    public EvaluatedGeometry Geometry { get; set; } = new();
+    public List<QuoteLineItem> LineItems { get; set; } = new();
+    public decimal Subtotal { get; set; }
+    public decimal MinimumAdjustment { get; set; }
+    public decimal Total { get; set; }
+    public List<string> Warnings { get; set; } = new();
+    public Dictionary<string, string> RatesUsed { get; set; } = new();
+}
+
+public static class QuoteCalculator
+{
+    public static QuoteResult Calculate(CounterLayout layout, string material, QuotePricingConfig? config = null)
+    {
+        config ??= new QuotePricingConfig();
+        var geometry = layout.Evaluate(config);
+        var result = new QuoteResult
+        {
+            Geometry = geometry,
+            Warnings = new List<string>(geometry.Warnings)
+        };
+
+        // 1. Material Line Item: sum sq in -> convert to sq ft -> round UP to whole sq ft
+        if (!config.MaterialRatesPerSqFt.TryGetValue(material, out var materialRate))
+        {
+            materialRate = 50.00m; // Default sample fallback
+        }
+        decimal materialAmount = Math.Round((decimal)geometry.TotalSquareFeet * materialRate, 2, MidpointRounding.AwayFromZero);
+        result.LineItems.Add(new QuoteLineItem
+        {
+            Category = "Material",
+            Description = $"{material} Slab ({geometry.TotalSquareInches:0.##} sq in)",
+            Quantity = geometry.TotalSquareFeet,
+            Unit = "sq ft",
+            UnitRate = materialRate,
+            Amount = materialAmount
+        });
+
+        // 2. Edge Profile Line Item: Do not round linear feet before multiplying; round line to cents
+        string edgeProfile = string.IsNullOrWhiteSpace(layout.EdgeProfile) ? "Eased" : layout.EdgeProfile;
+        if (!config.EdgeProfileRatesPerLinearFoot.TryGetValue(edgeProfile, out var edgeRate))
+        {
+            edgeRate = 0.00m;
+        }
+        decimal finishedLinearFeet = (decimal)(geometry.FinishedEdgeInches / 12.0);
+        decimal edgeAmount = Math.Round(finishedLinearFeet * edgeRate, 2, MidpointRounding.AwayFromZero);
+        result.LineItems.Add(new QuoteLineItem
+        {
+            Category = "Edge",
+            Description = $"{edgeProfile} Edge Profile ({geometry.FinishedEdgeInches:0.#} in)",
+            Quantity = Math.Round(finishedLinearFeet, 2),
+            Unit = "ln ft",
+            UnitRate = edgeRate,
+            Amount = edgeAmount
+        });
+
+        // 3. Backsplash (4-inch on wall edges with backsplash enabled)
+        if (geometry.BacksplashInches > 0)
+        {
+            decimal backsplashLinearFeet = (decimal)(geometry.BacksplashInches / 12.0);
+            decimal backsplashAmount = Math.Round(backsplashLinearFeet * config.BacksplashRatePerLinearFoot, 2, MidpointRounding.AwayFromZero);
+            result.LineItems.Add(new QuoteLineItem
+            {
+                Category = "Backsplash",
+                Description = $"4-inch Standard Backsplash ({geometry.BacksplashInches:0.#} in)",
+                Quantity = Math.Round(backsplashLinearFeet, 2),
+                Unit = "ln ft",
+                UnitRate = config.BacksplashRatePerLinearFoot,
+                Amount = backsplashAmount
+            });
+        }
+
+        // 4. Outside Radius Corners
+        if (geometry.RadiusCornerCount > 0)
+        {
+            decimal cornerAmount = Math.Round((decimal)geometry.RadiusCornerCount * config.RadiusCornerRate, 2, MidpointRounding.AwayFromZero);
+            result.LineItems.Add(new QuoteLineItem
+            {
+                Category = "Corners",
+                Description = "Radius Outside Corners",
+                Quantity = geometry.RadiusCornerCount,
+                Unit = "corner",
+                UnitRate = config.RadiusCornerRate,
+                Amount = cornerAmount
+            });
+        }
+
+        // 5. Cutouts: Sinks
+        if (string.Equals(layout.Cutouts.SinkType, "Undermount", StringComparison.OrdinalIgnoreCase))
+        {
+            result.LineItems.Add(new QuoteLineItem
+            {
+                Category = "Cutouts",
+                Description = "Undermount Sink Cutout & Edge Polish",
+                Quantity = 1,
+                Unit = "cutout",
+                UnitRate = config.UndermountSinkRate,
+                Amount = config.UndermountSinkRate
+            });
+        }
+        else if (string.Equals(layout.Cutouts.SinkType, "DropIn", StringComparison.OrdinalIgnoreCase))
+        {
+            result.LineItems.Add(new QuoteLineItem
+            {
+                Category = "Cutouts",
+                Description = "Drop-in Sink Cutout",
+                Quantity = 1,
+                Unit = "cutout",
+                UnitRate = config.DropInSinkRate,
+                Amount = config.DropInSinkRate
+            });
+        }
+
+        // Faucet Holes (1st included free, additional holes charged)
+        if (layout.Cutouts.FaucetHoles > 1)
+        {
+            int extraHoles = layout.Cutouts.FaucetHoles - 1;
+            decimal faucetAmount = Math.Round((decimal)extraHoles * config.AdditionalFaucetHoleRate, 2, MidpointRounding.AwayFromZero);
+            result.LineItems.Add(new QuoteLineItem
+            {
+                Category = "Cutouts",
+                Description = "Additional Faucet Hole Core Drilling",
+                Quantity = extraHoles,
+                Unit = "hole",
+                UnitRate = config.AdditionalFaucetHoleRate,
+                Amount = faucetAmount
+            });
+        }
+
+        // Cooktop Cutout ($125 sample rate)
+        if (layout.Cutouts.HasCooktop)
+        {
+            result.LineItems.Add(new QuoteLineItem
+            {
+                Category = "Cutouts",
+                Description = "Cooktop Cutout",
+                Quantity = 1,
+                Unit = "cutout",
+                UnitRate = config.CooktopCutoutRate,
+                Amount = config.CooktopCutoutRate
+            });
+        }
+
+        // 6. Subtotal = sum of line items
+        result.Subtotal = result.LineItems.Sum(li => li.Amount);
+
+        // 7. Minimum Charge (applied last, sample $650.00 floor)
+        if (result.Subtotal < config.MinimumJobCharge)
+        {
+            result.MinimumAdjustment = config.MinimumJobCharge - result.Subtotal;
+            result.Total = config.MinimumJobCharge;
+        }
+        else
+        {
+            result.MinimumAdjustment = 0.00m;
+            result.Total = result.Subtotal;
+        }
+
+        // Snapshot rates used
+        result.RatesUsed["MaterialRate"] = $"${materialRate:0.00}/sq ft";
+        result.RatesUsed["EdgeProfileRate"] = $"${edgeRate:0.00}/ln ft ({edgeProfile})";
+        result.RatesUsed["RadiusCornerRate"] = $"${config.RadiusCornerRate:0.00} each";
+        result.RatesUsed["UndermountSinkRate"] = $"${config.UndermountSinkRate:0.00} each";
+        result.RatesUsed["DropInSinkRate"] = $"${config.DropInSinkRate:0.00} each";
+        result.RatesUsed["CooktopRate"] = $"${config.CooktopCutoutRate:0.00} each";
+        result.RatesUsed["AdditionalFaucetRate"] = $"${config.AdditionalFaucetHoleRate:0.00} each";
+        result.RatesUsed["BacksplashRate"] = $"${config.BacksplashRatePerLinearFoot:0.00}/ln ft";
+        result.RatesUsed["MinimumJobCharge"] = $"${config.MinimumJobCharge:0.00}";
+
+        return result;
+    }
+}
