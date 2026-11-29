@@ -1,21 +1,230 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { getJob } from '../api';
+import {
+  type CounterLayout,
+  getJob,
+  previewQuote,
+  type QuoteResult,
+  updateJob,
+} from '../api';
+import { CounterCanvas } from '../components/CounterCanvas';
+import { DimensionEditor } from '../components/DimensionEditor';
+import { QuoteBreakdown } from '../components/QuoteBreakdown';
+
+const DEFAULT_LAYOUT: CounterLayout = {
+  shape: 'Rectangle',
+  dimensions: {
+    length: 72,
+    depth: 25.5,
+    mainLength: 108,
+    mainDepth: 25.5,
+    returnLength: 72,
+    returnDepth: 25.5,
+    leftLength: 96,
+    leftDepth: 25,
+    backLength: 120,
+    backDepth: 25,
+    rightLength: 84,
+    rightDepth: 36,
+  },
+  edgeProfile: 'Eased',
+  edges: [],
+  corners: [],
+  cutouts: {
+    sinkType: 'None',
+    faucetHoles: 1,
+    hasCooktop: false,
+  },
+};
 
 export function JobPage() {
   const id = Number(useParams().id);
-  const { data: job, error } = useQuery({ queryKey: ['jobs', id], queryFn: () => getJob(id) });
+  const queryClient = useQueryClient();
 
-  if (error) return <p className="errors">{error.message}</p>;
-  if (!job) return <p>Loading…</p>;
+  const { data: job, error: jobError, isLoading: jobLoading } = useQuery({
+    queryKey: ['jobs', id],
+    queryFn: () => getJob(id),
+  });
+
+  const [layout, setLayout] = useState<CounterLayout>(DEFAULT_LAYOUT);
+  const [material, setMaterial] = useState<string>('Granite');
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [hasInitialized, setHasInitialized] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  // Initialize from saved job
+  useEffect(() => {
+    if (job && !hasInitialized) {
+      setMaterial(job.material || 'Granite');
+      if (job.layoutJson) {
+        try {
+          const parsed = JSON.parse(job.layoutJson);
+          setLayout({
+            ...DEFAULT_LAYOUT,
+            ...parsed,
+            dimensions: { ...DEFAULT_LAYOUT.dimensions, ...parsed.dimensions },
+            cutouts: { ...DEFAULT_LAYOUT.cutouts, ...parsed.cutouts },
+          });
+        } catch {
+          setLayout(DEFAULT_LAYOUT);
+        }
+      }
+      setHasInitialized(true);
+      setHasUnsavedChanges(false);
+    }
+  }, [job, hasInitialized]);
+
+  // Preview quote query
+  const previewPayload = useMemo(
+    () => ({ material, layout }),
+    [material, layout]
+  );
+
+  const {
+    data: quoteResult,
+    isLoading: previewLoading,
+    error: previewError,
+  } = useQuery<QuoteResult>({
+    queryKey: ['quote-preview', previewPayload],
+    queryFn: () => previewQuote(previewPayload),
+    enabled: hasInitialized,
+    staleTime: 50,
+  });
+
+  const handleLayoutChange = (newLayout: CounterLayout) => {
+    setLayout(newLayout);
+    setHasUnsavedChanges(true);
+  };
+
+  const handleMaterialChange = (newMaterial: string) => {
+    setMaterial(newMaterial);
+    setHasUnsavedChanges(true);
+  };
+
+  // Corner toggle on canvas click
+  const handleCornerClick = (cornerId: string) => {
+    const existingCorners = [...layout.corners];
+    const index = existingCorners.findIndex((c) => c.id === cornerId);
+    let newType: 'Square' | 'Radius' = 'Radius';
+
+    if (index >= 0) {
+      newType = existingCorners[index].type === 'Radius' ? 'Square' : 'Radius';
+      existingCorners[index] = { ...existingCorners[index], type: newType };
+    } else {
+      existingCorners.push({
+        id: cornerId,
+        label: cornerId,
+        isOutside: true,
+        type: 'Radius',
+      });
+    }
+
+    handleLayoutChange({ ...layout, corners: existingCorners });
+  };
+
+  // Edge click on canvas: selects edge in inspector and quick toggles
+  const handleEdgeClick = (edgeId: string) => {
+    setSelectedEdgeId(edgeId);
+  };
+
+  // Save mutation (explicit save button, no auto-save)
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      if (!job) throw new Error('Job not loaded');
+      return updateJob({
+        ...job,
+        material,
+        layoutJson: JSON.stringify(layout),
+      });
+    },
+    onSuccess: (updatedJob) => {
+      queryClient.setQueryData(['jobs', id], updatedJob);
+      queryClient.invalidateQueries({ queryKey: ['jobs'] });
+      setHasUnsavedChanges(false);
+    },
+  });
+
+  if (jobLoading) return <p className="loading-state">Loading job details…</p>;
+  if (jobError) return <p className="errors">{jobError.message}</p>;
+  if (!job) return <p className="errors">Job not found.</p>;
+
+  const evaluatedGeometry = quoteResult?.geometry ?? null;
 
   return (
-    <>
-      <h1>{job.customerName}</h1>
-      <p className="muted">{job.material}</p>
-      <section className="card">
-        <p className="muted">Your drawing and price go here.</p>
-      </section>
-    </>
+    <div className="job-page-container">
+      <div className="job-header-row">
+        <div>
+          <h1>{job.customerName}</h1>
+          <p className="job-meta">
+            Shape: <strong>{layout.shape}</strong> &bull; Material: <strong>{material}</strong> &bull; Created:{' '}
+            {new Date(job.createdDate).toLocaleDateString()}
+          </p>
+        </div>
+        <div className="job-header-actions">
+          <button
+            type="button"
+            className={`button save-button ${hasUnsavedChanges ? 'unsaved' : ''}`}
+            onClick={() => saveMutation.mutate()}
+            disabled={saveMutation.isPending || previewLoading || !!previewError}
+          >
+            {saveMutation.isPending ? 'Saving…' : hasUnsavedChanges ? 'Save Changes' : '✓ Saved'}
+          </button>
+        </div>
+      </div>
+
+      {saveMutation.error && (
+        <div className="errors">Save failed: {saveMutation.error.message}</div>
+      )}
+
+      {previewError && (
+        <div className="errors">
+          Geometry calculation error: {(previewError as Error).message}
+        </div>
+      )}
+
+      <div className="job-workspace-grid">
+        {/* Main Canvas Viewport */}
+        <div className="canvas-card">
+          <div className="card-header">
+            <h2>Interactive Counter Drawing</h2>
+            <span className="card-badge">{layout.shape}</span>
+          </div>
+          <CounterCanvas
+            layout={layout}
+            geometry={evaluatedGeometry}
+            onEdgeClick={handleEdgeClick}
+            onCornerClick={handleCornerClick}
+            selectedEdgeId={selectedEdgeId}
+          />
+        </div>
+
+        {/* Dimension & Feature Editor Controls */}
+        <div className="editor-card">
+          <div className="card-header">
+            <h2>Counter Specifications</h2>
+          </div>
+          <DimensionEditor
+            layout={layout}
+            material={material}
+            onLayoutChange={handleLayoutChange}
+            onMaterialChange={handleMaterialChange}
+            selectedEdgeId={selectedEdgeId}
+            onSelectEdge={setSelectedEdgeId}
+          />
+        </div>
+
+        {/* Live Itemized Quote Breakdown */}
+        <div className="quote-column">
+          <QuoteBreakdown
+            quote={quoteResult ?? null}
+            isLoading={previewLoading}
+            onSave={() => saveMutation.mutate()}
+            isSaving={saveMutation.isPending}
+            hasUnsavedChanges={hasUnsavedChanges}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
