@@ -60,11 +60,46 @@ export function JobPage() {
       if (job.layoutJson) {
         try {
           const parsed = JSON.parse(job.layoutJson);
+          const rawShape = parsed.shape || parsed.Shape || 'Rectangle';
+          let normalizedShape: 'Rectangle' | 'LShape' | 'UShape' = 'Rectangle';
+          if (typeof rawShape === 'string') {
+            if (/^l/i.test(rawShape)) normalizedShape = 'LShape';
+            else if (/^u/i.test(rawShape)) normalizedShape = 'UShape';
+          }
+
+          const rawDims = parsed.dimensions || parsed.Dimensions || {};
+          const normalizedDimensions = {
+            length: rawDims.length ?? rawDims.Length ?? DEFAULT_LAYOUT.dimensions.length,
+            depth: rawDims.depth ?? rawDims.Depth ?? DEFAULT_LAYOUT.dimensions.depth,
+            mainLength: rawDims.mainLength ?? rawDims.MainLength ?? DEFAULT_LAYOUT.dimensions.mainLength,
+            mainDepth: rawDims.mainDepth ?? rawDims.MainDepth ?? DEFAULT_LAYOUT.dimensions.mainDepth,
+            returnLength: rawDims.returnLength ?? rawDims.ReturnLength ?? DEFAULT_LAYOUT.dimensions.returnLength,
+            returnDepth: rawDims.returnDepth ?? rawDims.ReturnDepth ?? DEFAULT_LAYOUT.dimensions.returnDepth,
+            leftLength: rawDims.leftLength ?? rawDims.LeftLength ?? DEFAULT_LAYOUT.dimensions.leftLength,
+            leftDepth: rawDims.leftDepth ?? rawDims.LeftDepth ?? DEFAULT_LAYOUT.dimensions.leftDepth,
+            backLength: rawDims.backLength ?? rawDims.BackLength ?? DEFAULT_LAYOUT.dimensions.backLength,
+            backDepth: rawDims.backDepth ?? rawDims.BackDepth ?? DEFAULT_LAYOUT.dimensions.backDepth,
+            rightLength: rawDims.rightLength ?? rawDims.RightLength ?? DEFAULT_LAYOUT.dimensions.rightLength,
+            rightDepth: rawDims.rightDepth ?? rawDims.RightDepth ?? DEFAULT_LAYOUT.dimensions.rightDepth,
+          };
+
+          const rawCutouts = parsed.cutouts || parsed.Cutouts || {};
+          const normalizedCutouts = {
+            sinkType: rawCutouts.sinkType ?? rawCutouts.SinkType ?? DEFAULT_LAYOUT.cutouts.sinkType,
+            faucetHoles: rawCutouts.faucetHoles ?? rawCutouts.FaucetHoles ?? DEFAULT_LAYOUT.cutouts.faucetHoles,
+            hasCooktop: rawCutouts.hasCooktop ?? rawCutouts.HasCooktop ?? DEFAULT_LAYOUT.cutouts.hasCooktop,
+          };
+
+          const rawEdges = parsed.edges || parsed.Edges || [];
+          const rawCorners = parsed.corners || parsed.Corners || [];
+
           setLayout({
-            ...DEFAULT_LAYOUT,
-            ...parsed,
-            dimensions: { ...DEFAULT_LAYOUT.dimensions, ...parsed.dimensions },
-            cutouts: { ...DEFAULT_LAYOUT.cutouts, ...parsed.cutouts },
+            shape: normalizedShape,
+            dimensions: normalizedDimensions,
+            edgeProfile: parsed.edgeProfile || parsed.EdgeProfile || DEFAULT_LAYOUT.edgeProfile,
+            edges: rawEdges,
+            corners: rawCorners,
+            cutouts: normalizedCutouts,
           });
         } catch {
           setLayout(DEFAULT_LAYOUT);

@@ -160,4 +160,116 @@ public class JobsControllerTests : IDisposable
         var response = await controller.Create(badJob);
         Assert.IsType<BadRequestObjectResult>(response.Result);
     }
+
+    [Fact]
+    public async Task Bug1_Saved_L_Shape_Job_Must_Serialize_CamelCase_Shape_And_Dimensions()
+    {
+        using AppDbContext db = CreateDb();
+        var controller = new JobsController(db);
+
+        var layout = new CounterLayout
+        {
+            Shape = ShapeType.LShape,
+            Dimensions = new CounterDimensions { MainLength = 108, MainDepth = 25.5, ReturnLength = 72, ReturnDepth = 25.5 }
+        };
+
+        var job = new Job
+        {
+            CustomerName = "Alice",
+            Material = "Granite",
+            LayoutJson = JsonSerializer.Serialize(layout)
+        };
+
+        var result = await controller.Create(job);
+        var created = Assert.IsType<CreatedAtActionResult>(result.Result);
+        var savedJob = Assert.IsType<Job>(created.Value);
+
+        // Bug 1: Server previously saved PascalCase "Shape", which frontend JSON.parse read as undefined, defaulting to Rectangle!
+        // We assert that LayoutJson contains camelCase "shape" and "dimensions"
+        Assert.Contains("\"shape\":\"lShape\"", savedJob.LayoutJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"shape\":", savedJob.LayoutJson);
+        Assert.DoesNotContain("\"Shape\":", savedJob.LayoutJson);
+        Assert.Contains("\"dimensions\":", savedJob.LayoutJson);
+        Assert.DoesNotContain("\"Dimensions\":", savedJob.LayoutJson);
+    }
+
+    [Fact]
+    public async Task Bug2_Edge_And_Corner_Enums_Must_Serialize_As_Strings_Not_Numbers()
+    {
+        using AppDbContext db = CreateDb();
+        var controller = new JobsController(db);
+
+        var layout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60, Depth = 25.5 },
+            Edges = new List<EdgeConfig>
+            {
+                new() { Id = "rect-back", Type = EdgeType.Wall, HasBacksplash = true }
+            },
+            Corners = new List<CornerConfig>
+            {
+                new() { Id = "corner-tl", Type = CornerType.Radius }
+            }
+        };
+
+        var job = new Job
+        {
+            CustomerName = "Bob",
+            Material = "Quartz",
+            LayoutJson = JsonSerializer.Serialize(layout)
+        };
+
+        var result = await controller.Create(job);
+        var created = Assert.IsType<CreatedAtActionResult>(result.Result);
+        var savedJob = Assert.IsType<Job>(created.Value);
+
+        // Bug 2: Server previously serialized EdgeType.Wall as 1 (number) and CornerType.Radius as 1 (number)
+        // Frontend expects "Wall" and "Radius" as strings.
+        Assert.Contains("\"wall\"", savedJob.LayoutJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"radius\"", savedJob.LayoutJson, StringComparison.OrdinalIgnoreCase);
+        // Verify it does NOT contain numeric enum serialization e.g. "type":1
+        Assert.DoesNotContain("\"type\":1", savedJob.LayoutJson);
+    }
+
+    [Fact]
+    public void Bug3_Preview_Accepts_CamelCase_String_Enum_JSON_And_Returns_Evaluated_Edges()
+    {
+        using AppDbContext db = CreateDb();
+        var controller = new JobsController(db);
+
+        // Client sends text JSON with camelCase and string enums, with empty edges (like a new job)
+        string clientJson = """
+        {
+            "shape": "LShape",
+            "dimensions": {
+                "mainLength": 108.0,
+                "mainDepth": 25.5,
+                "returnLength": 72.0,
+                "returnDepth": 25.5
+            },
+            "edgeProfile": "Eased",
+            "edges": [],
+            "corners": [],
+            "cutouts": {
+                "sinkType": "Undermount",
+                "faucetHoles": 1,
+                "hasCooktop": false
+            }
+        }
+        """;
+
+        var response = controller.Preview(new PreviewRequest
+        {
+            Material = "Granite",
+            LayoutJson = clientJson
+        });
+
+        var okResult = Assert.IsType<OkObjectResult>(response.Result);
+        var quote = Assert.IsType<QuoteResult>(okResult.Value);
+
+        // Bug 3: Newly created jobs have empty layout.edges, but preview MUST return evaluated default edges
+        Assert.NotEmpty(quote.Geometry.Edges);
+        Assert.Contains(quote.Geometry.Edges, e => e.Id == "l-back" && e.Type == EdgeType.Wall);
+    }
 }

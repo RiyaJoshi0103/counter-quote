@@ -11,7 +11,13 @@ Directory.CreateDirectory(dataFolder);
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite($"Data Source={Path.Combine(dataFolder, "app.db")}"));
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.PropertyNamingPolicy = JsonDefaults.Options.PropertyNamingPolicy;
+        options.JsonSerializerOptions.PropertyNameCaseInsensitive = JsonDefaults.Options.PropertyNameCaseInsensitive;
+        options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -48,18 +54,18 @@ using (var scope = app.Services.CreateScope())
                 CustomerName = "Sample: Kitchen",
                 Material = "Granite",
                 CreatedDate = DateTime.UtcNow,
-                LayoutJson = JsonSerializer.Serialize(kitchenLayout),
+                LayoutJson = JsonSerializer.Serialize(kitchenLayout, JsonDefaults.Options),
                 QuoteTotal = kitchenQuote.Total,
-                RatesUsedJson = JsonSerializer.Serialize(kitchenQuote.RatesUsed)
+                RatesUsedJson = JsonSerializer.Serialize(kitchenQuote.RatesUsed, JsonDefaults.Options)
             },
             new Job
             {
                 CustomerName = "Sample: Bathroom",
                 Material = "Quartz",
                 CreatedDate = DateTime.UtcNow,
-                LayoutJson = JsonSerializer.Serialize(bathLayout),
+                LayoutJson = JsonSerializer.Serialize(bathLayout, JsonDefaults.Options),
                 QuoteTotal = bathQuote.Total,
-                RatesUsedJson = JsonSerializer.Serialize(bathQuote.RatesUsed)
+                RatesUsedJson = JsonSerializer.Serialize(bathQuote.RatesUsed, JsonDefaults.Options)
             });
         db.SaveChanges();
     }

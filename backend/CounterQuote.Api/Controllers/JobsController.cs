@@ -18,10 +18,7 @@ public class PreviewRequest
 [Route("api/jobs")]
 public class JobsController(AppDbContext db) : ControllerBase
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Options;
 
     [HttpGet]
     public async Task<List<Job>> GetAll() => await db.Jobs.AsNoTracking().OrderByDescending(j => j.Id).ToListAsync();
@@ -72,9 +69,9 @@ public class JobsController(AppDbContext db) : ControllerBase
         try
         {
             var (layout, quote) = ParseAndCalculate(job.LayoutJson, job.Material);
-            job.LayoutJson = JsonSerializer.Serialize(layout);
+            job.LayoutJson = JsonSerializer.Serialize(layout, JsonOptions);
             job.QuoteTotal = quote.Total; // Server recalculates; never trust client total
-            job.RatesUsedJson = JsonSerializer.Serialize(quote.RatesUsed);
+            job.RatesUsedJson = JsonSerializer.Serialize(quote.RatesUsed, JsonOptions);
             job.Id = 0;
             job.CreatedDate = DateTime.UtcNow;
 
@@ -98,9 +95,9 @@ public class JobsController(AppDbContext db) : ControllerBase
         try
         {
             var (layout, quote) = ParseAndCalculate(changes.LayoutJson, changes.Material);
-            changes.LayoutJson = JsonSerializer.Serialize(layout);
+            changes.LayoutJson = JsonSerializer.Serialize(layout, JsonOptions);
             changes.QuoteTotal = quote.Total; // Server recalculates on save
-            changes.RatesUsedJson = JsonSerializer.Serialize(quote.RatesUsed);
+            changes.RatesUsedJson = JsonSerializer.Serialize(quote.RatesUsed, JsonOptions);
             changes.Id = id;
             changes.CreatedDate = job.CreatedDate;
 

@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace CounterQuote.Api.Services;
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ShapeType
 {
     Rectangle,
@@ -9,6 +10,7 @@ public enum ShapeType
     UShape
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum EdgeType
 {
     Finished,
@@ -16,6 +18,7 @@ public enum EdgeType
     Joined
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum CornerType
 {
     Square,
