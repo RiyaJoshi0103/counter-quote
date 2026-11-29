@@ -36,7 +36,7 @@ public static class QuoteCalculator
         // 1. Material Line Item: sum sq in -> convert to sq ft -> round UP to whole sq ft
         if (!config.MaterialRatesPerSqFt.TryGetValue(material, out var materialRate))
         {
-            materialRate = 50.00m; // Default sample fallback
+            throw new ArgumentException($"Unknown material '{material}'. Available materials: {string.Join(", ", config.MaterialRatesPerSqFt.Keys)}.");
         }
         decimal materialAmount = Math.Round((decimal)geometry.TotalSquareFeet * materialRate, 2, MidpointRounding.AwayFromZero);
         result.LineItems.Add(new QuoteLineItem
@@ -53,7 +53,7 @@ public static class QuoteCalculator
         string edgeProfile = string.IsNullOrWhiteSpace(layout.EdgeProfile) ? "Eased" : layout.EdgeProfile;
         if (!config.EdgeProfileRatesPerLinearFoot.TryGetValue(edgeProfile, out var edgeRate))
         {
-            edgeRate = 0.00m;
+            throw new ArgumentException($"Unknown edge profile '{edgeProfile}'. Available profiles: {string.Join(", ", config.EdgeProfileRatesPerLinearFoot.Keys)}.");
         }
         decimal finishedLinearFeet = (decimal)(geometry.FinishedEdgeInches / 12.0);
         decimal edgeAmount = Math.Round(finishedLinearFeet * edgeRate, 2, MidpointRounding.AwayFromZero);
@@ -124,8 +124,9 @@ public static class QuoteCalculator
             });
         }
 
-        // Faucet Holes (1st included free, additional holes charged)
-        if (layout.Cutouts.FaucetHoles > 1)
+        // Faucet Holes: only charged when a sink is present (1st included free, additional holes charged)
+        bool hasSink = !string.Equals(layout.Cutouts.SinkType, "None", StringComparison.OrdinalIgnoreCase);
+        if (hasSink && layout.Cutouts.FaucetHoles > 1)
         {
             int extraHoles = layout.Cutouts.FaucetHoles - 1;
             decimal faucetAmount = Math.Round((decimal)extraHoles * config.AdditionalFaucetHoleRate, 2, MidpointRounding.AwayFromZero);

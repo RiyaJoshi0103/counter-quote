@@ -1,11 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   type CounterLayout,
+  type EvaluatedGeometry,
   getJob,
   previewQuote,
   type QuoteResult,
+  type ShapeType,
   updateJob,
 } from '../api';
 import { CounterCanvas } from '../components/CounterCanvas';
@@ -52,6 +54,7 @@ export function JobPage() {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [hasInitialized, setHasInitialized] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [lastValidGeometry, setLastValidGeometry] = useState<EvaluatedGeometry | null>(null);
 
   // Initialize from saved job
   useEffect(() => {
@@ -61,7 +64,7 @@ export function JobPage() {
         try {
           const parsed = JSON.parse(job.layoutJson);
           const rawShape = parsed.shape || parsed.Shape || 'Rectangle';
-          let normalizedShape: 'Rectangle' | 'LShape' | 'UShape' = 'Rectangle';
+          let normalizedShape: ShapeType = 'Rectangle';
           if (typeof rawShape === 'string') {
             if (/^l/i.test(rawShape)) normalizedShape = 'LShape';
             else if (/^u/i.test(rawShape)) normalizedShape = 'UShape';
@@ -110,7 +113,19 @@ export function JobPage() {
     }
   }, [job, hasInitialized]);
 
-  // Preview quote query
+  // Unsaved changes browser warning
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  // Preview quote query with keepPreviousData and no retry on 400
   const previewPayload = useMemo(
     () => ({ material, layout }),
     [material, layout]
@@ -124,8 +139,19 @@ export function JobPage() {
     queryKey: ['quote-preview', previewPayload],
     queryFn: () => previewQuote(previewPayload),
     enabled: hasInitialized,
+    placeholderData: keepPreviousData,
+    retry: false,
     staleTime: 50,
   });
+
+  // Preserve last valid geometry so drawing does not disappear while typing
+  useEffect(() => {
+    if (quoteResult?.geometry) {
+      setLastValidGeometry(quoteResult.geometry);
+    }
+  }, [quoteResult]);
+
+  const evaluatedGeometry = quoteResult?.geometry ?? lastValidGeometry;
 
   const handleLayoutChange = (newLayout: CounterLayout) => {
     setLayout(newLayout);
@@ -156,12 +182,12 @@ export function JobPage() {
     handleLayoutChange({ ...layout, corners: updatedCorners });
   };
 
-  // Edge click on canvas: selects edge in inspector and opens its settings
+  // Edge click on canvas
   const handleEdgeClick = (edgeId: string) => {
     setSelectedEdgeId(edgeId);
   };
 
-  // Save mutation (explicit save button, no auto-save)
+  // Explicit Save mutation
   const saveMutation = useMutation({
     mutationFn: () => {
       if (!job) throw new Error('Job not loaded');
@@ -182,27 +208,33 @@ export function JobPage() {
   if (jobError) return <p className="errors">{jobError.message}</p>;
   if (!job) return <p className="errors">Job not found.</p>;
 
-  const evaluatedGeometry = quoteResult?.geometry ?? null;
+  // Parse saved rates snapshot if present
+  let savedRates: Record<string, string> = {};
+  if (job.ratesUsedJson) {
+    try {
+      savedRates = JSON.parse(job.ratesUsedJson);
+    } catch {
+      savedRates = {};
+    }
+  }
 
   return (
     <div className="job-page-container">
+      {/* Page Header (Single Save button is in the Quote card to eliminate duplicates) */}
       <div className="job-header-row">
         <div>
           <h1>{job.customerName}</h1>
           <p className="job-meta">
-            Shape: <strong>{layout.shape}</strong> &bull; Material: <strong>{material}</strong> &bull; Created:{' '}
-            {new Date(job.createdDate).toLocaleDateString()}
+            Shape: <strong>{layout.shape}</strong> &bull; Material: <strong>{material}</strong> &bull; Saved Total:{' '}
+            <strong>${job.quoteTotal ? job.quoteTotal.toFixed(2) : '0.00'}</strong>
           </p>
         </div>
-        <div className="job-header-actions">
-          <button
-            type="button"
-            className={`button save-button ${hasUnsavedChanges ? 'unsaved' : ''}`}
-            onClick={() => saveMutation.mutate()}
-            disabled={saveMutation.isPending || previewLoading || !!previewError}
-          >
-            {saveMutation.isPending ? 'Saving…' : hasUnsavedChanges ? 'Save Changes' : '✓ Saved'}
-          </button>
+        <div className="header-status-badge">
+          {hasUnsavedChanges ? (
+            <span className="unsaved-badge">Unsaved Changes</span>
+          ) : (
+            <span className="saved-badge">✓ Saved to Database</span>
+          )}
         </div>
       </div>
 
@@ -211,8 +243,8 @@ export function JobPage() {
       )}
 
       {previewError && (
-        <div className="errors">
-          Geometry calculation error: {(previewError as Error).message}
+        <div className="validation-banner">
+          ⚠️ Dimension Validation: {(previewError as Error).message} (Showing last valid layout)
         </div>
       )}
 
@@ -248,7 +280,7 @@ export function JobPage() {
           />
         </div>
 
-        {/* Live Itemized Quote Breakdown */}
+        {/* Live Itemized Quote Breakdown (Hosts the single Save button) */}
         <div className="quote-column">
           <QuoteBreakdown
             quote={quoteResult ?? null}
@@ -256,6 +288,8 @@ export function JobPage() {
             onSave={() => saveMutation.mutate()}
             isSaving={saveMutation.isPending}
             hasUnsavedChanges={hasUnsavedChanges}
+            savedTotal={job.quoteTotal}
+            savedRates={savedRates}
           />
         </div>
       </div>

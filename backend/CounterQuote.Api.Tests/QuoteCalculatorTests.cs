@@ -234,4 +234,67 @@ public class QuoteCalculatorTests
         var backsplashItem = Assert.Single(quote.LineItems, li => li.Category == "Backsplash");
         Assert.Equal(90.00m, backsplashItem.Amount);
     }
+
+    [Fact]
+    public void Unknown_Material_Throws_ArgumentException()
+    {
+        var layout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60, Depth = 25 }
+        };
+
+        Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(layout, "Obsidian"));
+    }
+
+    [Fact]
+    public void Unknown_EdgeProfile_Throws_ArgumentException()
+    {
+        var layout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60, Depth = 25 },
+            EdgeProfile = "ChiseledEdge"
+        };
+
+        Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(layout, "Granite"));
+    }
+
+    [Fact]
+    public void Faucet_Holes_Are_Not_Charged_When_SinkType_Is_None()
+    {
+        var layout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60, Depth = 25 },
+            EdgeProfile = "Eased",
+            Cutouts = new CutoutConfig { SinkType = "None", FaucetHoles = 4 }
+        };
+
+        var quote = QuoteCalculator.Calculate(layout, "Granite");
+
+        // Faucet holes should not appear in LineItems when there is no sink
+        Assert.DoesNotContain(quote.LineItems, li => li.Description.Contains("Faucet"));
+    }
+
+    [Theory]
+    [InlineData(10, 25.5, 72, 25.5)]  // Main length below 24"
+    [InlineData(72, 8, 72, 25.5)]   // Depth below 12"
+    [InlineData(50, 25.5, 72, 48)]   // Main length (50) < Return depth (48) + 6
+    public void LShape_Invalid_Dimensions_Throw_ArgumentException(double mainL, double mainD, double returnL, double returnD)
+    {
+        var layout = new CounterLayout
+        {
+            Shape = ShapeType.LShape,
+            Dimensions = new CounterDimensions
+            {
+                MainLength = mainL,
+                MainDepth = mainD,
+                ReturnLength = returnL,
+                ReturnDepth = returnD
+            }
+        };
+
+        Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(layout, "Quartz"));
+    }
 }

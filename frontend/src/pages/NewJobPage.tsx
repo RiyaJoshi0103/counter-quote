@@ -95,8 +95,16 @@ export function NewJobPage() {
             {SHAPES.map((s) => (
               <div
                 key={s.type}
+                role="button"
+                tabIndex={0}
                 className={`shape-card ${shape === s.type ? 'active' : ''}`}
                 onClick={() => setShape(s.type)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setShape(s.type);
+                  }
+                }}
               >
                 <div className="shape-card-icon">{s.icon}</div>
                 <div className="shape-card-title">{s.label}</div>

@@ -7,6 +7,8 @@ interface QuoteBreakdownProps {
   onSave: () => void;
   isSaving: boolean;
   hasUnsavedChanges: boolean;
+  savedTotal?: number;
+  savedRates?: Record<string, string>;
 }
 
 export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
@@ -15,13 +17,21 @@ export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
   onSave,
   isSaving,
   hasUnsavedChanges,
+  savedTotal,
+  savedRates,
 }) => {
   const [showRates, setShowRates] = useState(false);
+
+  const hasPriceDiff =
+    savedTotal !== undefined &&
+    savedTotal > 0 &&
+    quote !== null &&
+    Math.abs(quote.total - savedTotal) > 0.01;
 
   return (
     <div className="quote-breakdown-card">
       <div className="quote-header">
-        <h2>Itemized Quote Breakdown</h2>
+        <h2>Itemized Quote</h2>
         <div className="save-container">
           <button
             type="button"
@@ -34,6 +44,15 @@ export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
         </div>
       </div>
 
+      {/* Saved total vs current rate difference banner */}
+      {hasPriceDiff && (
+        <div className="price-diff-notice">
+          <strong>Notice:</strong> Saved total is <strong>${savedTotal.toFixed(2)}</strong>.
+          Recalculation with current rates is <strong>${quote?.total.toFixed(2)}</strong>.
+        </div>
+      )}
+
+      {/* Slab Size Notice Banner */}
       {quote?.warnings && quote.warnings.length > 0 && (
         <div className="slab-warning-banner">
           <div className="warning-icon">⚠️</div>
@@ -48,7 +67,7 @@ export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
         </div>
       )}
 
-      {isLoading ? (
+      {isLoading && !quote ? (
         <p className="muted loading-text">Calculating live quote…</p>
       ) : quote ? (
         <>
@@ -101,20 +120,38 @@ export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
               className="text-link"
               onClick={() => setShowRates(!showRates)}
             >
-              {showRates ? '▲ Hide Sample Rates Used' : '▼ View Sample Rates Used'}
+              {showRates ? '▲ Hide Rates Used' : '▼ View Rates Used'}
             </button>
             {showRates && (
               <div className="rates-used-panel">
                 <p className="rates-note">
                   <em>Note: All pricing values are SAMPLE rates and are not presented as industry standards.</em>
                 </p>
-                <div className="rates-grid">
-                  {Object.entries(quote.ratesUsed).map(([key, val]) => (
-                    <div key={key} className="rate-entry">
-                      <span className="rate-key">{key}:</span>
-                      <span className="rate-val">{val}</span>
+
+                {savedRates && Object.keys(savedRates).length > 0 && (
+                  <div className="rates-comparison-block">
+                    <h4>Saved Rates on this Job:</h4>
+                    <div className="rates-grid">
+                      {Object.entries(savedRates).map(([key, val]) => (
+                        <div key={key} className="rate-entry">
+                          <span className="rate-key">{key}:</span>
+                          <span className="rate-val">{val}</span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  </div>
+                )}
+
+                <div className="rates-comparison-block">
+                  <h4>Current Calculation Rates:</h4>
+                  <div className="rates-grid">
+                    {Object.entries(quote.ratesUsed).map(([key, val]) => (
+                      <div key={key} className="rate-entry">
+                        <span className="rate-key">{key}:</span>
+                        <span className="rate-val">{val}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}

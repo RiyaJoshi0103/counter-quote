@@ -272,4 +272,98 @@ public class JobsControllerTests : IDisposable
         Assert.NotEmpty(quote.Geometry.Edges);
         Assert.Contains(quote.Geometry.Edges, e => e.Id == "l-back" && e.Type == EdgeType.Wall);
     }
+
+    [Fact]
+    public async Task Save_And_Read_Back_LShape_And_UShape_Using_Text_Json()
+    {
+        using AppDbContext db = CreateDb();
+        var controller = new JobsController(db);
+
+        // 1. Save L-Shape
+        string lShapeJson = """
+        {
+            "shape": "LShape",
+            "dimensions": {
+                "mainLength": 108.0,
+                "mainDepth": 25.5,
+                "returnLength": 72.0,
+                "returnDepth": 25.5
+            },
+            "edgeProfile": "Eased",
+            "edges": [
+                { "id": "l-back", "type": "Wall" },
+                { "id": "l-left-wall", "type": "Wall" }
+            ],
+            "corners": [],
+            "cutouts": {
+                "sinkType": "Undermount",
+                "faucetHoles": 2,
+                "hasCooktop": false
+            }
+        }
+        """;
+
+        var createL = await controller.Create(new Job
+        {
+            CustomerName = "L-Shape Customer",
+            Material = "Granite",
+            LayoutJson = lShapeJson
+        });
+
+        var createdLResult = Assert.IsType<CreatedAtActionResult>(createL.Result);
+        var createdLJob = Assert.IsType<Job>(createdLResult.Value);
+        Assert.Equal(1590.00m, createdLJob.QuoteTotal);
+
+        // Read back L-Shape
+        var readL = await controller.Get(createdLJob.Id);
+        var readLJob = Assert.IsType<Job>(readL.Value);
+        Assert.Equal("L-Shape Customer", readLJob.CustomerName);
+        Assert.Contains("\"shape\":\"lShape\"", readLJob.LayoutJson, StringComparison.OrdinalIgnoreCase);
+
+        // 2. Save U-Shape
+        string uShapeJson = """
+        {
+            "shape": "UShape",
+            "dimensions": {
+                "leftLength": 96.0,
+                "leftDepth": 25.0,
+                "backLength": 120.0,
+                "backDepth": 25.0,
+                "rightLength": 84.0,
+                "rightDepth": 36.0
+            },
+            "edgeProfile": "Ogee",
+            "edges": [
+                { "id": "u-back", "type": "Wall" },
+                { "id": "u-left-outer", "type": "Wall" }
+            ],
+            "corners": [
+                { "id": "u-corner-right-far", "type": "Radius" },
+                { "id": "u-corner-right-near", "type": "Radius" }
+            ],
+            "cutouts": {
+                "sinkType": "Undermount",
+                "faucetHoles": 1,
+                "hasCooktop": true
+            }
+        }
+        """;
+
+        var createU = await controller.Create(new Job
+        {
+            CustomerName = "U-Shape Customer",
+            Material = "Marble",
+            LayoutJson = uShapeJson
+        });
+
+        var createdUResult = Assert.IsType<CreatedAtActionResult>(createU.Result);
+        var createdUJob = Assert.IsType<Job>(createdUResult.Value);
+        Assert.Equal(5125.83m, createdUJob.QuoteTotal);
+
+        // Read back U-Shape
+        var readU = await controller.Get(createdUJob.Id);
+        var readUJob = Assert.IsType<Job>(readU.Value);
+        Assert.Equal("U-Shape Customer", readUJob.CustomerName);
+        Assert.Contains("\"shape\":\"uShape\"", readUJob.LayoutJson, StringComparison.OrdinalIgnoreCase);
+    }
 }

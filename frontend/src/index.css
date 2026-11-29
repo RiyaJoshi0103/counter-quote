@@ -428,8 +428,8 @@ tr:hover td {
 }
 .edge-badge-text {
   fill: #ffffff;
-  font-size: 9px;
-  font-weight: 600;
+  font-size: 5.5px;
+  font-weight: 700;
   pointer-events: none;
 }
 
@@ -441,21 +441,21 @@ tr:hover td {
   transition: all 0.15s ease;
 }
 .corner-handle.square {
-  fill: #f1f5f9;
+  fill: #f8fafc;
   stroke: #475569;
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 .corner-handle.radius {
   fill: #06b6d4;
   stroke: #0891b2;
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 .corner-group:hover .corner-handle {
-  transform: scale(1.15);
+  transform: scale(1.2);
 }
 .corner-handle-text {
   fill: #0f172a;
-  font-size: 8px;
+  font-size: 5px;
   font-weight: 800;
   pointer-events: none;
 }
@@ -797,4 +797,65 @@ tr:hover td {
   padding: 10px 14px;
   font-size: 13px;
   margin-bottom: 12px;
+}
+
+.validation-banner {
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+
+.price-diff-notice {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.header-status-badge {
+  display: flex;
+  align-items: center;
+}
+.unsaved-badge {
+  background: #ffedd5;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.saved-badge {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.shape-card:focus-visible, .shape-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.rates-comparison-block {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+}
+.rates-comparison-block h4 {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  margin: 0 0 4px 0;
+  text-transform: uppercase;
 }

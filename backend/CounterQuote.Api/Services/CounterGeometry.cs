@@ -104,6 +104,24 @@ public class CounterLayout
     public EvaluatedGeometry Evaluate(QuotePricingConfig? config = null)
     {
         config ??= new QuotePricingConfig();
+        if (Dimensions == null)
+            throw new ArgumentException("Dimensions cannot be null.");
+        if (Cutouts == null)
+            throw new ArgumentException("Cutouts configuration cannot be null.");
+
+        // Validate Cutouts
+        if (!string.Equals(Cutouts.SinkType, "None", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(Cutouts.SinkType, "Undermount", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(Cutouts.SinkType, "DropIn", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"Invalid sink type '{Cutouts.SinkType}'. Valid options: None, Undermount, DropIn.");
+        }
+
+        if (Cutouts.FaucetHoles < 1 || Cutouts.FaucetHoles > 6)
+        {
+            throw new ArgumentException("Faucet holes must be between 1 and 6.");
+        }
+
         var evaluated = new EvaluatedGeometry();
 
         switch (Shape)
@@ -178,10 +196,16 @@ public class CounterLayout
 
         if (mainL <= 0 || mainD <= 0 || returnL <= 0 || returnD <= 0)
             throw new ArgumentException("L-shape dimensions must be strictly positive.");
-        if (mainL <= returnD)
-            throw new ArgumentException($"Main length ({mainL}\") must be greater than return depth ({returnD}\").");
-        if (returnL <= mainD)
-            throw new ArgumentException($"Return length ({returnL}\") must be greater than main depth ({mainD}\").");
+        if (mainL < 24.0 || returnL < 24.0)
+            throw new ArgumentException("L-shape run lengths must be at least 24 inches.");
+        if (mainD < 12.0 || returnD < 12.0)
+            throw new ArgumentException("L-shape depths must be at least 12 inches.");
+        if (mainL > 360.0 || returnL > 360.0 || mainD > 120.0 || returnD > 120.0)
+            throw new ArgumentException("Maximum dimension is 360 inches for length and 120 inches for depth.");
+        if (mainL < returnD + 6.0)
+            throw new ArgumentException($"Main length ({mainL}\") must be at least 6\" greater than return depth ({returnD}\").");
+        if (returnL < mainD + 6.0)
+            throw new ArgumentException($"Return length ({returnL}\") must be at least 6\" greater than main depth ({mainD}\").");
 
         // Area: Main run + Return run (without corner overlap)
         double mainArea = mainL * mainD;
@@ -238,12 +262,18 @@ public class CounterLayout
 
         if (leftL <= 0 || leftD <= 0 || backL <= 0 || backD <= 0 || rightL <= 0 || rightD <= 0)
             throw new ArgumentException("U-shape dimensions must be strictly positive.");
-        if (leftL <= backD)
-            throw new ArgumentException($"Left length ({leftL}\") must be greater than back depth ({backD}\").");
-        if (rightL <= backD)
-            throw new ArgumentException($"Right length ({rightL}\") must be greater than back depth ({backD}\").");
-        if (backL <= (leftD + rightD))
-            throw new ArgumentException($"Back length ({backL}\") must be greater than combined left depth ({leftD}\") and right depth ({rightD}\").");
+        if (leftL < 24.0 || backL < 24.0 || rightL < 24.0)
+            throw new ArgumentException("U-shape outside run lengths must be at least 24 inches.");
+        if (leftD < 12.0 || backD < 12.0 || rightD < 12.0)
+            throw new ArgumentException("U-shape run depths must be at least 12 inches.");
+        if (leftL > 360.0 || backL > 360.0 || rightL > 360.0 || leftD > 120.0 || backD > 120.0 || rightD > 120.0)
+            throw new ArgumentException("Maximum dimension is 360 inches for length and 120 inches for depth.");
+        if (leftL < backD + 6.0)
+            throw new ArgumentException($"Left length ({leftL}\") must be at least 6\" greater than back depth ({backD}\").");
+        if (rightL < backD + 6.0)
+            throw new ArgumentException($"Right length ({rightL}\") must be at least 6\" greater than back depth ({backD}\").");
+        if (backL < (leftD + rightD + 12.0))
+            throw new ArgumentException($"Back length ({backL}\") must be at least 12\" wider than combined left depth ({leftD}\") and right depth ({rightD}\") to allow inner opening space.");
 
         // Area: Back run + Left run (without corner overlap) + Right run (without corner overlap)
         double backArea = backL * backD;
