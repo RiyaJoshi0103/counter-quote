@@ -137,28 +137,26 @@ export function JobPage() {
     setHasUnsavedChanges(true);
   };
 
-  // Corner toggle on canvas click
+  // Corner toggle on canvas click - uses evaluated corners from preview
   const handleCornerClick = (cornerId: string) => {
-    const existingCorners = [...layout.corners];
-    const index = existingCorners.findIndex((c) => c.id === cornerId);
-    let newType: 'Square' | 'Radius' = 'Radius';
+    const currentCorners = evaluatedGeometry?.corners && evaluatedGeometry.corners.length > 0
+      ? evaluatedGeometry.corners
+      : layout.corners;
 
-    if (index >= 0) {
-      newType = existingCorners[index].type === 'Radius' ? 'Square' : 'Radius';
-      existingCorners[index] = { ...existingCorners[index], type: newType };
-    } else {
-      existingCorners.push({
-        id: cornerId,
-        label: cornerId,
-        isOutside: true,
-        type: 'Radius',
-      });
-    }
+    const target = currentCorners.find((c) => c.id === cornerId);
+    const newType: 'Square' | 'Radius' = target?.type === 'Radius' ? 'Square' : 'Radius';
 
-    handleLayoutChange({ ...layout, corners: existingCorners });
+    const updatedCorners: { id: string; label: string; isOutside: boolean; type: 'Square' | 'Radius' }[] = currentCorners.map((c) => {
+      if (c.id === cornerId) {
+        return { ...c, type: newType };
+      }
+      return { ...c, type: c.type as 'Square' | 'Radius' };
+    });
+
+    handleLayoutChange({ ...layout, corners: updatedCorners });
   };
 
-  // Edge click on canvas: selects edge in inspector and quick toggles
+  // Edge click on canvas: selects edge in inspector and opens its settings
   const handleEdgeClick = (edgeId: string) => {
     setSelectedEdgeId(edgeId);
   };
@@ -246,6 +244,7 @@ export function JobPage() {
             onMaterialChange={handleMaterialChange}
             selectedEdgeId={selectedEdgeId}
             onSelectEdge={setSelectedEdgeId}
+            evaluatedEdges={evaluatedGeometry?.edges ?? []}
           />
         </div>
 

@@ -11,6 +11,7 @@ interface DimensionEditorProps {
   onMaterialChange: (newMaterial: string) => void;
   selectedEdgeId: string | null;
   onSelectEdge: (id: string | null) => void;
+  evaluatedEdges: EdgeConfig[];
 }
 
 export const DimensionEditor: React.FC<DimensionEditorProps> = ({
@@ -20,6 +21,7 @@ export const DimensionEditor: React.FC<DimensionEditorProps> = ({
   onMaterialChange,
   selectedEdgeId,
   onSelectEdge,
+  evaluatedEdges,
 }) => {
   const handleShapeChange = (shape: ShapeType) => {
     if (shape === layout.shape) return;
@@ -43,25 +45,21 @@ export const DimensionEditor: React.FC<DimensionEditorProps> = ({
     });
   };
 
+  // Crucial fix for Bug 3: Use evaluated edges from the preview if layout.edges is empty
+  const effectiveEdges = evaluatedEdges && evaluatedEdges.length > 0 ? evaluatedEdges : layout.edges;
+
   const updateEdge = (edgeId: string, updates: Partial<EdgeConfig>) => {
-    const existingEdges = [...layout.edges];
-    const index = existingEdges.findIndex((e) => e.id === edgeId);
-    if (index >= 0) {
-      existingEdges[index] = { ...existingEdges[index], ...updates };
-    } else {
-      existingEdges.push({
-        id: edgeId,
-        label: edgeId,
-        lengthInches: 0,
-        type: 'Finished',
-        hasBacksplash: false,
-        ...updates,
-      });
-    }
-    onLayoutChange({ ...layout, edges: existingEdges });
+    const currentEdges = effectiveEdges.length > 0 ? effectiveEdges : layout.edges;
+    const updatedEdges = currentEdges.map((e) => {
+      if (e.id === edgeId) {
+        return { ...e, ...updates };
+      }
+      return e;
+    });
+    onLayoutChange({ ...layout, edges: updatedEdges });
   };
 
-  const selectedEdge = layout.edges.find((e) => e.id === selectedEdgeId);
+  const selectedEdge = effectiveEdges.find((e) => e.id === selectedEdgeId);
 
   return (
     <div className="dimension-editor">
@@ -342,12 +340,30 @@ export const DimensionEditor: React.FC<DimensionEditorProps> = ({
         </div>
       </div>
 
+      {/* Edge Selector Dropdown / Helper */}
+      <div className="control-section">
+        <label className="section-title">Edge & Backsplash Settings</label>
+        <p className="field-hint">Click any edge on the drawing or pick from the list below:</p>
+        <select
+          value={selectedEdgeId || ''}
+          onChange={(e) => onSelectEdge(e.target.value || null)}
+          className="edge-dropdown"
+        >
+          <option value="">-- Choose an edge to edit --</option>
+          {effectiveEdges.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.label} ({Math.round(e.lengthInches * 10) / 10}&quot; - {e.type}{e.hasBacksplash ? ' + Splash' : ''})
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Selected Edge Inspector */}
       {selectedEdge && (
         <div className="control-section edge-inspector-card">
           <div className="inspector-header">
             <label className="section-title">
-              Selected Edge: <strong>{selectedEdge.label || selectedEdge.id}</strong> ({Math.round(selectedEdge.lengthInches * 10) / 10}&quot;)
+              Edge: <strong>{selectedEdge.label || selectedEdge.id}</strong> ({Math.round(selectedEdge.lengthInches * 10) / 10}&quot;)
             </label>
             <button type="button" className="close-btn" onClick={() => onSelectEdge(null)}>
               ✕
