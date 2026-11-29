@@ -385,37 +385,37 @@ tr:hover td {
 }
 .edge-line.edge-finished {
   stroke: #2563eb;
-  stroke-width: 4;
+  stroke-width: 2.2;
 }
 .edge-line.edge-wall {
   stroke: #64748b;
-  stroke-width: 4;
-  stroke-dasharray: 6 3;
+  stroke-width: 2.2;
+  stroke-dasharray: 4 2;
 }
 .edge-line.edge-wall-splash {
   stroke: #059669;
-  stroke-width: 5;
+  stroke-width: 3.2;
 }
 .edge-line.edge-joined {
   stroke: #d97706;
-  stroke-width: 4;
-  stroke-dasharray: 3 3;
+  stroke-width: 2.2;
+  stroke-dasharray: 2 2;
 }
 .edge-line.selected {
   stroke: #ec4899 !important;
-  stroke-width: 6 !important;
+  stroke-width: 3.8 !important;
 }
 
 .edge-hitbox {
   stroke: transparent;
-  stroke-width: 24;
+  stroke-width: 12;
   cursor: pointer;
 }
 
 /* Edge Badge */
 .edge-badge-bg {
   fill: #1e293b;
-  fill-opacity: 0.85;
+  fill-opacity: 0.9;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -428,7 +428,7 @@ tr:hover td {
 }
 .edge-badge-text {
   fill: #ffffff;
-  font-size: 5.5px;
+  font-size: 3.2px;
   font-weight: 700;
   pointer-events: none;
 }
@@ -443,19 +443,19 @@ tr:hover td {
 .corner-handle.square {
   fill: #f8fafc;
   stroke: #475569;
-  stroke-width: 1.5;
+  stroke-width: 0.8;
 }
 .corner-handle.radius {
   fill: #06b6d4;
   stroke: #0891b2;
-  stroke-width: 1.5;
+  stroke-width: 0.8;
 }
 .corner-group:hover .corner-handle {
   transform: scale(1.2);
 }
 .corner-handle-text {
   fill: #0f172a;
-  font-size: 5px;
+  font-size: 2.6px;
   font-weight: 800;
   pointer-events: none;
 }
@@ -467,24 +467,24 @@ tr:hover td {
 .cutout-sink .sink-basin {
   fill: #e2e8f0;
   stroke: #334155;
-  stroke-width: 1.5;
+  stroke-width: 1;
 }
 .cutout-sink .sink-drain, .cutout-sink .faucet-hole {
-  fill: #475569;
+  fill: #0284c7;
 }
 .cutout-cooktop .cooktop-body {
   fill: #334155;
   stroke: #0f172a;
-  stroke-width: 1.5;
+  stroke-width: 1;
 }
 .cutout-cooktop .cooktop-burner {
   fill: #475569;
   stroke: #94a3b8;
-  stroke-width: 1;
+  stroke-width: 0.8;
 }
 .cutout-label {
   fill: #1e293b;
-  font-size: 8px;
+  font-size: 2.5px;
   font-weight: 700;
   pointer-events: none;
 }

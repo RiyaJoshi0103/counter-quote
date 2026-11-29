@@ -23,6 +23,7 @@ export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
   const [showRates, setShowRates] = useState(false);
 
   const hasPriceDiff =
+    !hasUnsavedChanges &&
     savedTotal !== undefined &&
     savedTotal > 0 &&
     quote !== null &&

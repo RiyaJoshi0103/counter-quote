@@ -153,8 +153,16 @@ export function JobPage() {
 
   const evaluatedGeometry = quoteResult?.geometry ?? lastValidGeometry;
 
-  const handleLayoutChange = (newLayout: CounterLayout) => {
-    setLayout(newLayout);
+  const handleLayoutChange = (
+    newLayoutOrUpdater: CounterLayout | ((prev: CounterLayout) => CounterLayout)
+  ) => {
+    setLayout((prev) => {
+      const next =
+        typeof newLayoutOrUpdater === 'function'
+          ? newLayoutOrUpdater(prev)
+          : newLayoutOrUpdater;
+      return next;
+    });
     setHasUnsavedChanges(true);
   };
 
@@ -163,23 +171,33 @@ export function JobPage() {
     setHasUnsavedChanges(true);
   };
 
-  // Corner toggle on canvas click - uses evaluated corners from preview
+  // Corner toggle on canvas click - uses functional update based on the latest layout
   const handleCornerClick = (cornerId: string) => {
-    const currentCorners = evaluatedGeometry?.corners && evaluatedGeometry.corners.length > 0
-      ? evaluatedGeometry.corners
-      : layout.corners;
+    handleLayoutChange((prevLayout) => {
+      const defaultCorners = evaluatedGeometry?.corners ?? [];
+      const userMap = new Map(prevLayout.corners.map((c) => [c.id, c]));
 
-    const target = currentCorners.find((c) => c.id === cornerId);
-    const newType: 'Square' | 'Radius' = target?.type === 'Radius' ? 'Square' : 'Radius';
+      const baseCorners =
+        defaultCorners.length > 0
+          ? defaultCorners.map((dc) => userMap.get(dc.id) ?? dc)
+          : prevLayout.corners;
 
-    const updatedCorners: { id: string; label: string; isOutside: boolean; type: 'Square' | 'Radius' }[] = currentCorners.map((c) => {
-      if (c.id === cornerId) {
-        return { ...c, type: newType };
-      }
-      return { ...c, type: c.type as 'Square' | 'Radius' };
+      const target = baseCorners.find((c) => c.id === cornerId);
+      const newType: 'Square' | 'Radius' =
+        target?.type === 'Radius' ? 'Square' : 'Radius';
+
+      const updatedCorners = baseCorners.map((c) => {
+        if (c.id === cornerId) {
+          return { ...c, type: newType };
+        }
+        return c;
+      });
+
+      return {
+        ...prevLayout,
+        corners: updatedCorners,
+      };
     });
-
-    handleLayoutChange({ ...layout, corners: updatedCorners });
   };
 
   // Edge click on canvas

@@ -108,6 +108,18 @@ public class CounterLayout
             throw new ArgumentException("Dimensions cannot be null.");
         if (Cutouts == null)
             throw new ArgumentException("Cutouts configuration cannot be null.");
+        if (Edges == null)
+            throw new ArgumentException("Edges list cannot be null.");
+        if (Corners == null)
+            throw new ArgumentException("Corners list cannot be null.");
+        if (Edges.Any(e => e == null))
+            throw new ArgumentException("Edge items cannot be null.");
+        if (Corners.Any(c => c == null))
+            throw new ArgumentException("Corner items cannot be null.");
+        if (Edges.Any(e => string.IsNullOrWhiteSpace(e.Id)))
+            throw new ArgumentException("Edge Id cannot be null or empty.");
+        if (Corners.Any(c => string.IsNullOrWhiteSpace(c.Id)))
+            throw new ArgumentException("Corner Id cannot be null or empty.");
 
         // Validate Cutouts
         if (!string.Equals(Cutouts.SinkType, "None", StringComparison.OrdinalIgnoreCase) &&

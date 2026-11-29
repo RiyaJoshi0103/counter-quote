@@ -7,7 +7,7 @@ const EDGE_PROFILES = ['Eased', 'Bevel', 'Bullnose', 'Ogee'];
 interface DimensionEditorProps {
   layout: CounterLayout;
   material: string;
-  onLayoutChange: (newLayout: CounterLayout) => void;
+  onLayoutChange: (newLayout: CounterLayout | ((prev: CounterLayout) => CounterLayout)) => void;
   onMaterialChange: (newMaterial: string) => void;
   selectedEdgeId: string | null;
   onSelectEdge: (id: string | null) => void;
@@ -36,27 +36,43 @@ export const DimensionEditor: React.FC<DimensionEditorProps> = ({
   };
 
   const updateDimension = (field: keyof typeof layout.dimensions, val: number) => {
-    onLayoutChange({
-      ...layout,
+    onLayoutChange((prev) => ({
+      ...prev,
       dimensions: {
-        ...layout.dimensions,
+        ...prev.dimensions,
         [field]: val,
       },
-    });
+    }));
   };
 
-  // Crucial fix for Bug 3: Use evaluated edges from the preview if layout.edges is empty
-  const effectiveEdges = evaluatedEdges && evaluatedEdges.length > 0 ? evaluatedEdges : layout.edges;
+  // Merge evaluated edges from preview with any custom edits in layout.edges
+  const effectiveEdges = React.useMemo(() => {
+    if (!evaluatedEdges || evaluatedEdges.length === 0) return layout.edges;
+    const userMap = new Map(layout.edges.map((e) => [e.id, e]));
+    return evaluatedEdges.map((de) => userMap.get(de.id) ?? de);
+  }, [evaluatedEdges, layout.edges]);
 
   const updateEdge = (edgeId: string, updates: Partial<EdgeConfig>) => {
-    const currentEdges = effectiveEdges.length > 0 ? effectiveEdges : layout.edges;
-    const updatedEdges = currentEdges.map((e) => {
-      if (e.id === edgeId) {
-        return { ...e, ...updates };
-      }
-      return e;
+    onLayoutChange((prevLayout) => {
+      const defaultEdges = evaluatedEdges && evaluatedEdges.length > 0 ? evaluatedEdges : [];
+      const userMap = new Map(prevLayout.edges.map((e) => [e.id, e]));
+
+      const baseEdges = defaultEdges.length > 0
+        ? defaultEdges.map((de) => userMap.get(de.id) ?? de)
+        : prevLayout.edges;
+
+      const updatedEdges = baseEdges.map((e) => {
+        if (e.id === edgeId) {
+          return { ...e, ...updates };
+        }
+        return e;
+      });
+
+      return {
+        ...prevLayout,
+        edges: updatedEdges,
+      };
     });
-    onLayoutChange({ ...layout, edges: updatedEdges });
   };
 
   const selectedEdge = effectiveEdges.find((e) => e.id === selectedEdgeId);

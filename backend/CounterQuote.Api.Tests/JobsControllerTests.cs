@@ -145,6 +145,54 @@ public class JobsControllerTests : IDisposable
     }
 
     [Fact]
+    public void Preview_With_Null_Edges_Returns_BadRequest()
+    {
+        using AppDbContext db = CreateDb();
+        var controller = new JobsController(db);
+
+        string json = """
+        {
+            "shape": "Rectangle",
+            "dimensions": { "length": 60, "depth": 25.5 },
+            "edges": null,
+            "corners": []
+        }
+        """;
+
+        var response = controller.Preview(new PreviewRequest
+        {
+            Material = "Granite",
+            LayoutJson = json
+        });
+
+        Assert.IsType<BadRequestObjectResult>(response.Result);
+    }
+
+    [Fact]
+    public void Preview_With_Null_Corners_Returns_BadRequest()
+    {
+        using AppDbContext db = CreateDb();
+        var controller = new JobsController(db);
+
+        string json = """
+        {
+            "shape": "Rectangle",
+            "dimensions": { "length": 60, "depth": 25.5 },
+            "edges": [],
+            "corners": null
+        }
+        """;
+
+        var response = controller.Preview(new PreviewRequest
+        {
+            Material = "Granite",
+            LayoutJson = json
+        });
+
+        Assert.IsType<BadRequestObjectResult>(response.Result);
+    }
+
+    [Fact]
     public async Task Create_With_Invalid_Layout_Json_Returns_BadRequest()
     {
         using AppDbContext db = CreateDb();
