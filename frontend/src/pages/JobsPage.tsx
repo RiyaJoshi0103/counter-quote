@@ -1,15 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { getJobs, type Job } from '../api';
+import { formatMoney, formatShapeName } from '../formatters';
 
 function getShapeBadge(layoutJson: string) {
   if (!layoutJson) return 'Rectangle';
   try {
     const parsed = JSON.parse(layoutJson);
     const shape = parsed.shape || parsed.Shape || 'Rectangle';
-    if (/^l/i.test(shape)) return 'L-Shape';
-    if (/^u/i.test(shape)) return 'U-Shape';
-    return 'Rectangle';
+    return formatShapeName(shape);
   } catch {
     return 'Rectangle';
   }
@@ -28,9 +27,6 @@ export function JobsPage() {
           <h1>Countertop Quotes</h1>
           <p className="muted">All active shop jobs, drawings, and calculated quotes.</p>
         </div>
-        <Link to="/jobs/new" className="button">
-          + New Job
-        </Link>
       </div>
 
       <div className="card table-card">
@@ -48,32 +44,43 @@ export function JobsPage() {
           <tbody>
             {jobs.length === 0 ? (
               <tr>
-                <td colSpan={6} className="empty-table">
-                  No jobs found. Click &quot;+ New Job&quot; to create one.
+                <td colSpan={6} className="empty-message">
+                  No jobs found. Click &quot;New job&quot; in the header above to create your first quote.
                 </td>
               </tr>
             ) : (
-              jobs.map((job: Job) => {
-                const shape = getShapeBadge(job.layoutJson);
-                return (
-                  <tr key={job.id}>
-                    <td>{job.id}</td>
-                    <td>
-                      <Link to={`/jobs/${job.id}`} className="customer-link">
-                        <strong>{job.customerName}</strong>
-                      </Link>
-                    </td>
-                    <td>{job.material}</td>
-                    <td>
-                      <span className={`shape-tag shape-${shape.toLowerCase()}`}>{shape}</span>
-                    </td>
-                    <td className="price-col">
-                      <strong>${job.quoteTotal ? job.quoteTotal.toFixed(2) : '0.00'}</strong>
-                    </td>
-                    <td className="muted">{new Date(job.createdDate).toLocaleDateString()}</td>
-                  </tr>
-                );
-              })
+              jobs.map((job: Job) => (
+                <tr key={job.id} className="clickable-row">
+                  <td>
+                    <Link to={`/jobs/${job.id}`} className="job-id-link">
+                      #{job.id}
+                    </Link>
+                  </td>
+                  <td>
+                    <Link to={`/jobs/${job.id}`} className="job-name-link">
+                      <strong>{job.customerName}</strong>
+                    </Link>
+                  </td>
+                  <td>
+                    <span className="material-tag">{job.material || 'Granite'}</span>
+                  </td>
+                  <td>
+                    <span className="shape-badge">{getShapeBadge(job.layoutJson)}</span>
+                  </td>
+                  <td className="price-cell">
+                    <strong>{formatMoney(job.quoteTotal || 0)}</strong>
+                  </td>
+                  <td className="date-cell">
+                    {job.createdDate
+                      ? new Date(job.createdDate).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })
+                      : '—'}
+                  </td>
+                </tr>
+              ))
             )}
           </tbody>
         </table>

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   type CounterLayout,
+  type EdgeConfig,
   type EvaluatedGeometry,
   getJob,
   previewQuote,
@@ -12,14 +13,9 @@ import {
 } from '../api';
 import { CounterCanvas } from '../components/CounterCanvas';
 import { DimensionEditor } from '../components/DimensionEditor';
+import { EdgeOptionsEditor } from '../components/EdgeOptionsEditor';
 import { QuoteBreakdown } from '../components/QuoteBreakdown';
-
-function formatShapeName(shape: string | undefined): string {
-  if (!shape) return 'Rectangle';
-  if (/^l/i.test(shape)) return 'L-Shape';
-  if (/^u/i.test(shape)) return 'U-Shape';
-  return 'Rectangle';
-}
+import { formatMoney, formatShapeName } from '../formatters';
 
 const DEFAULT_LAYOUT: CounterLayout = {
   shape: 'Rectangle',
@@ -160,6 +156,22 @@ export function JobPage() {
 
   const evaluatedGeometry = quoteResult?.geometry ?? lastValidGeometry;
 
+  // Keep computed length and label from preview; take only type and hasBacksplash from saved/edited edge
+  const effectiveEdges = useMemo(() => {
+    const evaluatedEdges = evaluatedGeometry?.edges ?? [];
+    if (evaluatedEdges.length === 0) return layout.edges;
+    const userMap = new Map(layout.edges.map((e) => [e.id, e]));
+    return evaluatedEdges.map((de) => {
+      const saved = userMap.get(de.id);
+      if (!saved) return de;
+      return {
+        ...de,
+        type: saved.type,
+        hasBacksplash: saved.hasBacksplash,
+      };
+    });
+  }, [evaluatedGeometry, layout.edges]);
+
   const handleLayoutChange = (
     newLayoutOrUpdater: CounterLayout | ((prev: CounterLayout) => CounterLayout)
   ) => {
@@ -178,7 +190,7 @@ export function JobPage() {
     setHasUnsavedChanges(true);
   };
 
-  // Corner toggle on canvas click - uses functional update based on the latest layout
+  // Corner toggle on canvas click
   const handleCornerClick = (cornerId: string) => {
     handleLayoutChange((prevLayout) => {
       const defaultCorners = evaluatedGeometry?.corners ?? [];
@@ -209,10 +221,48 @@ export function JobPage() {
 
   // Edge click on canvas
   const handleEdgeClick = (edgeId: string) => {
-    setSelectedEdgeId(edgeId);
+    setSelectedEdgeId((prev) => (prev === edgeId ? null : edgeId));
   };
 
-  // Explicit Save mutation
+  // Edge update from EdgeOptionsEditor
+  const handleEdgeUpdate = (edgeId: string, updates: Partial<EdgeConfig>) => {
+    handleLayoutChange((prevLayout) => {
+      const defaultEdges = evaluatedGeometry?.edges ?? [];
+      const userMap = new Map(prevLayout.edges.map((e) => [e.id, e]));
+
+      const baseEdges =
+        defaultEdges.length > 0
+          ? defaultEdges.map((de) => {
+              const saved = userMap.get(de.id);
+              if (!saved) return de;
+              return {
+                ...de,
+                type: saved.type,
+                hasBacksplash: saved.hasBacksplash,
+              };
+            })
+          : prevLayout.edges;
+
+      const updatedEdges = baseEdges.map((e) => {
+        if (e.id === edgeId) {
+          const nextType = updates.type ?? e.type;
+          return {
+            ...e,
+            ...updates,
+            hasBacksplash: nextType === 'Wall' ? (updates.hasBacksplash ?? e.hasBacksplash) : false,
+          };
+        }
+        return e;
+      });
+
+      return {
+        ...prevLayout,
+        edges: updatedEdges,
+      };
+    });
+  };
+
+  // Save mutation
   const saveMutation = useMutation({
     mutationFn: () => {
       if (!job) throw new Error('Job not loaded');
@@ -245,21 +295,15 @@ export function JobPage() {
 
   return (
     <div className="job-page-container">
-      {/* Page Header (Single Save button is in the Quote card to eliminate duplicates) */}
+      {/* Header: displays job title and meta information */}
       <div className="job-header-row">
         <div>
           <h1>{job.customerName}</h1>
           <p className="job-meta">
-            Shape: <strong>{formatShapeName(layout.shape)}</strong> &bull; Material: <strong>{material}</strong> &bull; Saved Total:{' '}
-            <strong>${job.quoteTotal ? job.quoteTotal.toFixed(2) : '0.00'}</strong>
+            Shape: <strong>{formatShapeName(layout.shape)}</strong> &bull; Material:{' '}
+            <strong>{material}</strong> &bull; Saved Total:{' '}
+            <strong>{formatMoney(job.quoteTotal || 0)}</strong>
           </p>
-        </div>
-        <div className="header-status-badge">
-          {hasUnsavedChanges ? (
-            <span className="unsaved-badge">Unsaved Changes</span>
-          ) : (
-            <span className="saved-badge">✓ Saved to Database</span>
-          )}
         </div>
       </div>
 
@@ -273,49 +317,58 @@ export function JobPage() {
         </div>
       )}
 
-      <div className="job-workspace-grid">
-        {/* Main Canvas Viewport */}
-        <div className="canvas-card">
-          <div className="card-header">
-            <h2>Interactive Counter Drawing</h2>
-            <span className="card-badge">{formatShapeName(layout.shape)}</span>
+      {/* Two-Column Layout at widths > 1000px, Stacking on mobile */}
+      <div className="job-two-column-layout">
+        {/* Left Column: Large Drawing with Selected-Edge Options below it */}
+        <div className="job-left-column">
+          <div className="canvas-card">
+            <div className="card-header">
+              <h2>Interactive Counter Drawing</h2>
+              <span className="card-badge">{formatShapeName(layout.shape)}</span>
+            </div>
+            <CounterCanvas
+              layout={layout}
+              geometry={evaluatedGeometry}
+              onEdgeClick={handleEdgeClick}
+              onCornerClick={handleCornerClick}
+              selectedEdgeId={selectedEdgeId}
+            />
           </div>
-          <CounterCanvas
-            layout={layout}
-            geometry={evaluatedGeometry}
-            onEdgeClick={handleEdgeClick}
-            onCornerClick={handleCornerClick}
-            selectedEdgeId={selectedEdgeId}
-          />
-        </div>
 
-        {/* Dimension & Feature Editor Controls */}
-        <div className="editor-card">
-          <div className="card-header">
-            <h2>Counter Specifications</h2>
-          </div>
-          <DimensionEditor
-            layout={layout}
-            material={material}
-            onLayoutChange={handleLayoutChange}
-            onMaterialChange={handleMaterialChange}
+          <EdgeOptionsEditor
             selectedEdgeId={selectedEdgeId}
             onSelectEdge={setSelectedEdgeId}
-            evaluatedEdges={evaluatedGeometry?.edges ?? []}
+            edges={effectiveEdges}
+            onUpdateEdge={handleEdgeUpdate}
           />
         </div>
 
-        {/* Live Itemized Quote Breakdown (Hosts the single Save button) */}
-        <div className="quote-column">
-          <QuoteBreakdown
-            quote={quoteResult ?? null}
-            isLoading={previewLoading}
-            onSave={() => saveMutation.mutate()}
-            isSaving={saveMutation.isPending}
-            hasUnsavedChanges={hasUnsavedChanges}
-            savedTotal={job.quoteTotal}
-            savedRates={savedRates}
-          />
+        {/* Right Column: Controls and Quote where total and Save button stay visible */}
+        <div className="job-right-column">
+          <div className="editor-card">
+            <div className="card-header">
+              <h2>Counter Specifications</h2>
+            </div>
+            <DimensionEditor
+              layout={layout}
+              material={material}
+              onLayoutChange={handleLayoutChange}
+              onMaterialChange={handleMaterialChange}
+              onSelectEdge={setSelectedEdgeId}
+            />
+          </div>
+
+          <div className="quote-column-wrapper">
+            <QuoteBreakdown
+              quote={quoteResult ?? null}
+              isLoading={previewLoading}
+              onSave={() => saveMutation.mutate()}
+              isSaving={saveMutation.isPending}
+              hasUnsavedChanges={hasUnsavedChanges}
+              savedTotal={job.quoteTotal}
+              savedRates={savedRates}
+            />
+          </div>
         </div>
       </div>
     </div>

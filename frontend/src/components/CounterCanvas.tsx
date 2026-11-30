@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { CounterLayout, EvaluatedGeometry } from '../api';
 
 interface CounterCanvasProps {
@@ -9,13 +9,6 @@ interface CounterCanvasProps {
   selectedEdgeId?: string | null;
 }
 
-const CANVAS_W = 800;
-const CANVAS_H = 500;
-const MARGIN_X = 72;
-const MARGIN_Y = 55;
-const AVAIL_W = CANVAS_W - 2 * MARGIN_X;
-const AVAIL_H = CANVAS_H - 2 * MARGIN_Y;
-
 export const CounterCanvas: React.FC<CounterCanvasProps> = ({
   layout,
   geometry,
@@ -23,10 +16,44 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
   onCornerClick,
   selectedEdgeId,
 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
+    width: 700,
+    height: 440,
+  });
+
+  // Size the SVG dynamically from its container via ResizeObserver
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const width = entry.contentRect.width;
+        if (width > 0) {
+          // Dynamic responsive height matching aspect ratio and viewport
+          const dynamicHeight = Math.max(280, Math.min(520, Math.round(width * 0.58)));
+          setContainerSize({
+            width: Math.round(width),
+            height: dynamicHeight,
+          });
+        }
+      }
+    });
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   if (!geometry || geometry.polygonPoints.length === 0) {
-    return <div className="canvas-placeholder">Drawing counter shape…</div>;
+    return (
+      <div ref={containerRef} className="canvas-container">
+        <div className="canvas-placeholder">Drawing counter shape…</div>
+      </div>
+    );
   }
 
+  const { width: CANVAS_W, height: CANVAS_H } = containerSize;
   const points = geometry.polygonPoints;
 
   // Bounding box in counter inches
@@ -40,38 +67,15 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
   const counterWidth = Math.max(1, maxX - minX);
   const counterHeight = Math.max(1, maxY - minY);
 
-  // Uniform scale to fit the available canvas space
-  const scale = Math.min(AVAIL_W / counterWidth, AVAIL_H / counterHeight);
-
-  // Center counter in canvas
-  const drawnW = counterWidth * scale;
-  const drawnH = counterHeight * scale;
-  const offsetX = MARGIN_X + (AVAIL_W - drawnW) / 2;
-  const offsetY = MARGIN_Y + (AVAIL_H - drawnH) / 2;
-
-  const toScreenX = (xInches: number) => offsetX + (xInches - minX) * scale;
-  const toScreenY = (yInches: number) => offsetY + (yInches - minY) * scale;
-
-  // Polygon in screen coordinates
-  const screenPoints = points.map((p) => ({
-    x: toScreenX(p.x),
-    y: toScreenY(p.y),
-  }));
-  const polygonPointsStr = screenPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-
-  // Compute screen coordinates for edges, outward normals, and label positions
-  const edgesWithCoords = geometry.edges.map((edge, index) => {
-    const p1 = screenPoints[index % screenPoints.length];
-    const p2 = screenPoints[(index + 1) % screenPoints.length];
-    const midX = (p1.x + p2.x) / 2;
-    const midY = (p1.y + p2.y) / 2;
-
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
+  // Pre-calculate badge text and bounds to allocate exact dynamic margins
+  const edgeMeta = geometry.edges.map((edge, index) => {
+    const p1Inches = points[index % points.length];
+    const p2Inches = points[(index + 1) % points.length];
+    const dx = p2Inches.x - p1Inches.x;
+    const dy = p2Inches.y - p1Inches.y;
     const len = Math.sqrt(dx * dx + dy * dy) || 1;
 
-    // Outward normal in SVG (clockwise polygon with Y down):
-    // Travel: (dx, dy) -> Perpendicular pointing left/outward: (dy / len, -dx / len)
+    // Outward normal in counter coordinate space (clockwise polygon)
     const normX = dy / len;
     const normY = -dx / len;
 
@@ -88,43 +92,100 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
       badgeText = `${Math.round(edge.lengthInches * 10) / 10}" Joined`;
     }
 
-    // Fixed consistent badge size in screen units
-    const badgeWidth = Math.max(48, badgeText.length * 7.8 + 14);
-    const badgeHeight = 22;
+    const badgeWidth = Math.max(54, badgeText.length * 8 + 16);
+    const badgeHeight = 24;
 
-    // Keep vertical edge labels completely clear of the edge:
-    // If the edge is vertical (|normX| > 0.6), offset horizontally by (badgeWidth / 2 + 14)
-    // If horizontal (|normY| > 0.6), offset vertically by (badgeHeight / 2 + 14)
-    const isVertical = Math.abs(normX) > 0.6;
-    const isHorizontal = Math.abs(normY) > 0.6;
+    return {
+      edge,
+      p1Inches,
+      p2Inches,
+      normX,
+      normY,
+      badgeText,
+      badgeWidth,
+      badgeHeight,
+      edgeClass,
+    };
+  });
+
+  // Calculate exact clearance required on each side so badges never clip outside viewBox
+  let leftClearance = 60;
+  let rightClearance = 60;
+  let topClearance = 44;
+  let bottomClearance = 44;
+
+  for (const m of edgeMeta) {
+    if (m.normX < -0.4) {
+      leftClearance = Math.max(leftClearance, m.badgeWidth + 24);
+    } else if (m.normX > 0.4) {
+      rightClearance = Math.max(rightClearance, m.badgeWidth + 24);
+    }
+    if (m.normY < -0.4) {
+      topClearance = Math.max(topClearance, m.badgeHeight + 22);
+    } else if (m.normY > 0.4) {
+      bottomClearance = Math.max(bottomClearance, m.badgeHeight + 22);
+    }
+  }
+
+  const AVAIL_W = Math.max(60, CANVAS_W - leftClearance - rightClearance);
+  const AVAIL_H = Math.max(60, CANVAS_H - topClearance - bottomClearance);
+
+  // Uniform scale so 1 screen unit = 1 on-screen CSS pixel
+  const scale = Math.min(AVAIL_W / counterWidth, AVAIL_H / counterHeight);
+
+  // Center counter within the dynamic clearance bounds
+  const drawnW = counterWidth * scale;
+  const drawnH = counterHeight * scale;
+  const offsetX = leftClearance + (AVAIL_W - drawnW) / 2;
+  const offsetY = topClearance + (AVAIL_H - drawnH) / 2;
+
+  const toScreenX = (xInches: number) => offsetX + (xInches - minX) * scale;
+  const toScreenY = (yInches: number) => offsetY + (yInches - minY) * scale;
+
+  // Screen coordinates for counter slab polygon
+  const screenPoints = points.map((p) => ({
+    x: toScreenX(p.x),
+    y: toScreenY(p.y),
+  }));
+  const polygonPointsStr = screenPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+  // Compute final screen positions for edges and badges
+  const edgesWithCoords = edgeMeta.map((m, index) => {
+    const p1 = screenPoints[index % screenPoints.length];
+    const p2 = screenPoints[(index + 1) % screenPoints.length];
+    const midX = (p1.x + p2.x) / 2;
+    const midY = (p1.y + p2.y) / 2;
+
+    const isVertical = Math.abs(m.normX) > 0.6;
+    const isHorizontal = Math.abs(m.normY) > 0.6;
 
     let labelX = midX;
     let labelY = midY;
 
     if (isVertical) {
-      const clearance = 14;
-      labelX = midX + Math.sign(normX) * (badgeWidth / 2 + clearance);
+      const clearance = 16;
+      labelX = midX + Math.sign(m.normX) * (m.badgeWidth / 2 + clearance);
       labelY = midY;
     } else if (isHorizontal) {
       const clearance = 14;
       labelX = midX;
-      labelY = midY + Math.sign(normY) * (badgeHeight / 2 + clearance);
+      labelY = midY + Math.sign(m.normY) * (m.badgeHeight / 2 + clearance);
     } else {
-      const clearance = 14;
-      labelX = midX + normX * (Math.max(badgeWidth, badgeHeight) / 2 + clearance);
-      labelY = midY + normY * (Math.max(badgeWidth, badgeHeight) / 2 + clearance);
+      const clearance = 15;
+      labelX = midX + m.normX * (Math.max(m.badgeWidth, m.badgeHeight) / 2 + clearance);
+      labelY = midY + m.normY * (Math.max(m.badgeWidth, m.badgeHeight) / 2 + clearance);
     }
 
     return {
-      edge,
+      edge: m.edge,
       p1,
       p2,
       labelX,
       labelY,
-      badgeWidth,
-      badgeHeight,
-      badgeText,
-      edgeClass,
+      badgeWidth: m.badgeWidth,
+      badgeHeight: m.badgeHeight,
+      badgeText: m.badgeText,
+      edgeClass: m.edgeClass,
     };
   });
 
@@ -218,79 +279,100 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
       }
     : null;
 
+  // Hide cutout names that don't fit inside the cutout shape
+  const showSinkName = sinkScreen !== null && sinkScreen.w >= 64 && sinkScreen.h >= 36;
+  const showCooktopName = cooktopScreen !== null && cooktopScreen.w >= 60 && cooktopScreen.h >= 38;
+
+  // Legend logic: show Joined only when used
+  const hasJoined = geometry.edges.some((e) => e.type === 'Joined');
+
   return (
-    <div className="canvas-container">
+    <div ref={containerRef} className="canvas-container">
+      {/* Legend with S & R explanation, and Joined only when used */}
       <div className="canvas-legend">
-        <span className="legend-item"><span className="legend-swatch finished"></span> Finished Edge</span>
-        <span className="legend-item"><span className="legend-swatch wall"></span> Wall Edge</span>
-        <span className="legend-item"><span className="legend-swatch splash"></span> Wall + Backsplash</span>
-        <span className="legend-item"><span className="legend-swatch joined"></span> Joined Surface</span>
-        <span className="legend-hint">Click edge or corner to toggle</span>
+        <span className="legend-item">
+          <span className="legend-swatch finished"></span> Finished Edge
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch wall"></span> Wall Edge
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch splash"></span> Wall + Backsplash
+        </span>
+        {hasJoined && (
+          <span className="legend-item">
+            <span className="legend-swatch joined"></span> Joined Surface
+          </span>
+        )}
+        <span className="legend-item">
+          <span className="legend-handle-pill square">S</span> Square Corner
+        </span>
+        <span className="legend-item">
+          <span className="legend-handle-pill radius">R</span> Radius Corner
+        </span>
       </div>
 
       <svg
+        width="100%"
+        height={CANVAS_H}
         viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`}
         className="counter-svg"
       >
         {/* Counter slab surface */}
-        <polygon
-          points={polygonPointsStr}
-          className="counter-slab-polygon"
-        />
+        <polygon points={polygonPointsStr} className="counter-slab-polygon" />
 
         {/* Render edges */}
-        {edgesWithCoords.map(({ edge, p1, p2, labelX, labelY, badgeWidth, badgeHeight, badgeText, edgeClass }) => {
-          const isSelected = selectedEdgeId === edge.id;
+        {edgesWithCoords.map(
+          ({ edge, p1, p2, labelX, labelY, badgeWidth, badgeHeight, badgeText, edgeClass }) => {
+            const isSelected = selectedEdgeId === edge.id;
 
-          return (
-            <g key={edge.id} className="edge-group">
-              {/* Visible edge line */}
-              <line
-                x1={p1.x}
-                y1={p1.y}
-                x2={p2.x}
-                y2={p2.y}
-                className={`edge-line ${edgeClass} ${isSelected ? 'selected' : ''}`}
-              />
-
-              {/* Wide invisible line for easy clicking */}
-              <line
-                x1={p1.x}
-                y1={p1.y}
-                x2={p2.x}
-                y2={p2.y}
-                className="edge-hitbox"
-                onClick={() => onEdgeClick(edge.id)}
-              />
-
-              {/* Edge dimension badge */}
-              <g
-                className="edge-badge-group"
-                transform={`translate(${labelX}, ${labelY})`}
-                onClick={() => onEdgeClick(edge.id)}
-              >
-                <rect
-                  x={-badgeWidth / 2}
-                  y={-badgeHeight / 2}
-                  width={badgeWidth}
-                  height={badgeHeight}
-                  rx="4"
-                  className={`edge-badge-bg ${isSelected ? 'selected' : ''}`}
+            return (
+              <g key={edge.id} className="edge-group">
+                {/* Visible edge line */}
+                <line
+                  x1={p1.x}
+                  y1={p1.y}
+                  x2={p2.x}
+                  y2={p2.y}
+                  className={`edge-line ${edgeClass} ${isSelected ? 'selected' : ''}`}
                 />
-                <text
-                  x="0"
-                  y="4"
-                  textAnchor="middle"
-                  className="edge-badge-text"
-                >
-                  {badgeText}
-                </text>
-              </g>
-            </g>
-          );
-        })}
 
-        {/* Render outside corner handles - consistent on-screen size */}
+                {/* Wide invisible click target (28px hit area >= 24px) */}
+                <line
+                  x1={p1.x}
+                  y1={p1.y}
+                  x2={p2.x}
+                  y2={p2.y}
+                  strokeWidth="28"
+                  stroke="transparent"
+                  className="edge-hitbox"
+                  onClick={() => onEdgeClick(edge.id)}
+                />
+
+                {/* Edge dimension badge (clickable >= 24px) */}
+                <g
+                  className="edge-badge-group"
+                  transform={`translate(${labelX}, ${labelY})`}
+                  onClick={() => onEdgeClick(edge.id)}
+                >
+                  <rect
+                    x={-badgeWidth / 2}
+                    y={-badgeHeight / 2}
+                    width={badgeWidth}
+                    height={badgeHeight}
+                    rx="4"
+                    className={`edge-badge-bg ${isSelected ? 'selected' : ''}`}
+                  />
+                  <text x="0" y="4" textAnchor="middle" className="edge-badge-text">
+                    {badgeText}
+                  </text>
+                </g>
+              </g>
+            );
+          }
+        )}
+
+        {/* Render outside corner handles (click target 28px >= 24px) */}
         {geometry.corners.map((corner, i) => {
           const pt = screenPoints[i % screenPoints.length];
           if (!corner.isOutside) return null;
@@ -304,17 +386,10 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
               className="corner-group"
               onClick={() => onCornerClick(corner.id)}
             >
-              <circle r="18" className="corner-hitbox" fill="transparent" />
-              <circle
-                r="10"
-                className={`corner-handle ${isRadius ? 'radius' : 'square'}`}
-              />
-              <text
-                x="0"
-                y="3.5"
-                textAnchor="middle"
-                className="corner-handle-text"
-              >
+              {/* Hitbox with 28px diameter (r=14) */}
+              <circle r="14" className="corner-hitbox" fill="transparent" />
+              <circle r="11" className={`corner-handle ${isRadius ? 'radius' : 'square'}`} />
+              <text x="0" y="4" textAnchor="middle" className="corner-handle-text">
                 {isRadius ? 'R' : 'S'}
               </text>
             </g>
@@ -339,9 +414,12 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
             {layout.cutouts.faucetHoles > 1 && (
               <circle cx="8" cy={-sinkScreen.h / 2 + 5} r="3" className="faucet-hole" />
             )}
-            <text x="0" y={sinkScreen.h / 2 - 4} textAnchor="middle" className="cutout-label">
-              {layout.cutouts.sinkType === 'Undermount' ? 'Undermount' : 'Drop-in'}
-            </text>
+            {/* Hide label if it doesn't fit */}
+            {showSinkName && (
+              <text x="0" y={sinkScreen.h / 2 - 4} textAnchor="middle" className="cutout-label">
+                {layout.cutouts.sinkType === 'Undermount' ? 'Undermount' : 'Drop-in'}
+              </text>
+            )}
           </g>
         )}
 
@@ -357,13 +435,36 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
               className="cooktop-body"
             />
             {/* Burners */}
-            <circle cx={-cooktopScreen.w * 0.25} cy={-cooktopScreen.h * 0.25} r={Math.min(7, cooktopScreen.w * 0.15)} className="cooktop-burner" />
-            <circle cx={cooktopScreen.w * 0.25} cy={-cooktopScreen.h * 0.25} r={Math.min(7, cooktopScreen.w * 0.15)} className="cooktop-burner" />
-            <circle cx={-cooktopScreen.w * 0.25} cy={cooktopScreen.h * 0.25} r={Math.min(7, cooktopScreen.w * 0.15)} className="cooktop-burner" />
-            <circle cx={cooktopScreen.w * 0.25} cy={cooktopScreen.h * 0.25} r={Math.min(7, cooktopScreen.w * 0.15)} className="cooktop-burner" />
-            <text x="0" y={cooktopScreen.h / 2 - 4} textAnchor="middle" className="cutout-label">
-              Cooktop
-            </text>
+            <circle
+              cx={-cooktopScreen.w * 0.25}
+              cy={-cooktopScreen.h * 0.25}
+              r={Math.min(7, cooktopScreen.w * 0.15)}
+              className="cooktop-burner"
+            />
+            <circle
+              cx={cooktopScreen.w * 0.25}
+              cy={-cooktopScreen.h * 0.25}
+              r={Math.min(7, cooktopScreen.w * 0.15)}
+              className="cooktop-burner"
+            />
+            <circle
+              cx={-cooktopScreen.w * 0.25}
+              cy={cooktopScreen.h * 0.25}
+              r={Math.min(7, cooktopScreen.w * 0.15)}
+              className="cooktop-burner"
+            />
+            <circle
+              cx={cooktopScreen.w * 0.25}
+              cy={cooktopScreen.h * 0.25}
+              r={Math.min(7, cooktopScreen.w * 0.15)}
+              className="cooktop-burner"
+            />
+            {/* Hide label if it doesn't fit */}
+            {showCooktopName && (
+              <text x="0" y={cooktopScreen.h / 2 - 4} textAnchor="middle" className="cutout-label">
+                Cooktop
+              </text>
+            )}
           </g>
         )}
       </svg>

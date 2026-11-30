@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CounterLayout, EdgeConfig, ShapeType } from '../api';
+import type { CounterLayout, ShapeType } from '../api';
 
 const MATERIALS = ['Granite', 'Quartz', 'Marble'];
 const EDGE_PROFILES = ['Eased', 'Bevel', 'Bullnose', 'Ogee'];
@@ -9,9 +9,7 @@ interface DimensionEditorProps {
   material: string;
   onLayoutChange: (newLayout: CounterLayout | ((prev: CounterLayout) => CounterLayout)) => void;
   onMaterialChange: (newMaterial: string) => void;
-  selectedEdgeId: string | null;
-  onSelectEdge: (id: string | null) => void;
-  evaluatedEdges: EdgeConfig[];
+  onSelectEdge?: (id: string | null) => void;
 }
 
 export const DimensionEditor: React.FC<DimensionEditorProps> = ({
@@ -19,20 +17,18 @@ export const DimensionEditor: React.FC<DimensionEditorProps> = ({
   material,
   onLayoutChange,
   onMaterialChange,
-  selectedEdgeId,
   onSelectEdge,
-  evaluatedEdges,
 }) => {
   const handleShapeChange = (shape: ShapeType) => {
     if (shape === layout.shape) return;
     onLayoutChange({
       ...layout,
       shape,
-      // Clear custom edges/corners so server initializes defaults for the new shape
+      // Reset custom edge/corner overrides so defaults load cleanly for the new shape
       edges: [],
       corners: [],
     });
-    onSelectEdge(null);
+    if (onSelectEdge) onSelectEdge(null);
   };
 
   const updateDimension = (field: keyof typeof layout.dimensions, val: number) => {
@@ -44,60 +40,6 @@ export const DimensionEditor: React.FC<DimensionEditorProps> = ({
       },
     }));
   };
-
-  // Keep computed length and label from the preview; take only type and hasBacksplash from the user's saved edge.
-  const effectiveEdges = React.useMemo(() => {
-    if (!evaluatedEdges || evaluatedEdges.length === 0) return layout.edges;
-    const userMap = new Map(layout.edges.map((e) => [e.id, e]));
-    return evaluatedEdges.map((de) => {
-      const saved = userMap.get(de.id);
-      if (!saved) return de;
-      return {
-        ...de, // keep computed lengthInches and label from preview
-        type: saved.type,
-        hasBacksplash: saved.hasBacksplash,
-      };
-    });
-  }, [evaluatedEdges, layout.edges]);
-
-  const updateEdge = (edgeId: string, updates: Partial<EdgeConfig>) => {
-    onLayoutChange((prevLayout) => {
-      const defaultEdges = evaluatedEdges && evaluatedEdges.length > 0 ? evaluatedEdges : [];
-      const userMap = new Map(prevLayout.edges.map((e) => [e.id, e]));
-
-      const baseEdges =
-        defaultEdges.length > 0
-          ? defaultEdges.map((de) => {
-              const saved = userMap.get(de.id);
-              if (!saved) return de;
-              return {
-                ...de, // keep computed length and label from preview
-                type: saved.type,
-                hasBacksplash: saved.hasBacksplash,
-              };
-            })
-          : prevLayout.edges;
-
-      const updatedEdges = baseEdges.map((e) => {
-        if (e.id === edgeId) {
-          const nextType = updates.type ?? e.type;
-          return {
-            ...e, // keep computed length and label from preview
-            ...updates,
-            hasBacksplash: nextType === 'Wall' ? (updates.hasBacksplash ?? e.hasBacksplash) : false,
-          };
-        }
-        return e;
-      });
-
-      return {
-        ...prevLayout,
-        edges: updatedEdges,
-      };
-    });
-  };
-
-  const selectedEdge = effectiveEdges.find((e) => e.id === selectedEdgeId);
 
   return (
     <div className="dimension-editor">
@@ -377,80 +319,6 @@ export const DimensionEditor: React.FC<DimensionEditorProps> = ({
           </label>
         </div>
       </div>
-
-      {/* Edge Selector Dropdown / Helper */}
-      <div className="control-section">
-        <label className="section-title">Edge & Backsplash Settings</label>
-        <p className="field-hint">Click any edge on the drawing or pick from the list below:</p>
-        <select
-          value={selectedEdgeId || ''}
-          onChange={(e) => onSelectEdge(e.target.value || null)}
-          className="edge-dropdown"
-        >
-          <option value="">-- Choose an edge to edit --</option>
-          {effectiveEdges.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.label} ({Math.round(e.lengthInches * 10) / 10}&quot; - {e.type}{e.hasBacksplash ? ' + Splash' : ''})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Selected Edge Inspector */}
-      {selectedEdge && (
-        <div className="control-section edge-inspector-card">
-          <div className="inspector-header">
-            <label className="section-title">
-              Edge: <strong>{selectedEdge.label || selectedEdge.id}</strong> ({Math.round(selectedEdge.lengthInches * 10) / 10}&quot;)
-            </label>
-            <button type="button" className="close-btn" onClick={() => onSelectEdge(null)}>
-              ✕
-            </button>
-          </div>
-          <div className="edge-type-selector">
-            <label className="radio-label">
-              <input
-                type="radio"
-                name={`edge-type-${selectedEdge.id}`}
-                value="Finished"
-                checked={selectedEdge.type === 'Finished'}
-                onChange={() => updateEdge(selectedEdge.id, { type: 'Finished', hasBacksplash: false })}
-              />
-              Finished / Polished
-            </label>
-            <label className="radio-label">
-              <input
-                type="radio"
-                name={`edge-type-${selectedEdge.id}`}
-                value="Wall"
-                checked={selectedEdge.type === 'Wall'}
-                onChange={() => updateEdge(selectedEdge.id, { type: 'Wall' })}
-              />
-              Against Wall
-            </label>
-            <label className="radio-label">
-              <input
-                type="radio"
-                name={`edge-type-${selectedEdge.id}`}
-                value="Joined"
-                checked={selectedEdge.type === 'Joined'}
-                onChange={() => updateEdge(selectedEdge.id, { type: 'Joined', hasBacksplash: false })}
-              />
-              Joined to Surface
-            </label>
-          </div>
-          {selectedEdge.type === 'Wall' && (
-            <label className="checkbox-label splash-toggle">
-              <input
-                type="checkbox"
-                checked={selectedEdge.hasBacksplash}
-                onChange={(e) => updateEdge(selectedEdge.id, { hasBacksplash: e.target.checked })}
-              />
-              Include 4&quot; Backsplash ($18/ln ft)
-            </label>
-          )}
-        </div>
-      )}
     </div>
   );
 };
