@@ -11,6 +11,13 @@ interface QuoteBreakdownProps {
   savedRates?: Record<string, string>;
 }
 
+function formatQuantityUnit(qty: number, unit: string): string {
+  if (unit === 'corner' || unit === 'corners') return qty === 1 ? '1 corner' : `${qty} corners`;
+  if (unit === 'hole' || unit === 'holes') return qty === 1 ? '1 hole' : `${qty} holes`;
+  if (unit === 'cutout' || unit === 'cutouts') return qty === 1 ? '1 cutout' : `${qty} cutouts`;
+  return `${qty} ${unit}`;
+}
+
 export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
   quote,
   isLoading,
@@ -89,7 +96,7 @@ export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
                     <span className="item-category">{item.category}</span>
                   </td>
                   <td>
-                    {item.quantity} {item.unit}
+                    {formatQuantityUnit(item.quantity, item.unit)}
                   </td>
                   <td>${item.unitRate.toFixed(2)}</td>
                   <td className="amount-col">${item.amount.toFixed(2)}</td>

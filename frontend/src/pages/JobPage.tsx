@@ -14,6 +14,13 @@ import { CounterCanvas } from '../components/CounterCanvas';
 import { DimensionEditor } from '../components/DimensionEditor';
 import { QuoteBreakdown } from '../components/QuoteBreakdown';
 
+function formatShapeName(shape: string | undefined): string {
+  if (!shape) return 'Rectangle';
+  if (/^l/i.test(shape)) return 'L-Shape';
+  if (/^u/i.test(shape)) return 'U-Shape';
+  return 'Rectangle';
+}
+
 const DEFAULT_LAYOUT: CounterLayout = {
   shape: 'Rectangle',
   dimensions: {
@@ -243,7 +250,7 @@ export function JobPage() {
         <div>
           <h1>{job.customerName}</h1>
           <p className="job-meta">
-            Shape: <strong>{layout.shape}</strong> &bull; Material: <strong>{material}</strong> &bull; Saved Total:{' '}
+            Shape: <strong>{formatShapeName(layout.shape)}</strong> &bull; Material: <strong>{material}</strong> &bull; Saved Total:{' '}
             <strong>${job.quoteTotal ? job.quoteTotal.toFixed(2) : '0.00'}</strong>
           </p>
         </div>
@@ -271,7 +278,7 @@ export function JobPage() {
         <div className="canvas-card">
           <div className="card-header">
             <h2>Interactive Counter Drawing</h2>
-            <span className="card-badge">{layout.shape}</span>
+            <span className="card-badge">{formatShapeName(layout.shape)}</span>
           </div>
           <CounterCanvas
             layout={layout}

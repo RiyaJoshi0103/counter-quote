@@ -45,11 +45,19 @@ export const DimensionEditor: React.FC<DimensionEditorProps> = ({
     }));
   };
 
-  // Merge evaluated edges from preview with any custom edits in layout.edges
+  // Keep computed length and label from the preview; take only type and hasBacksplash from the user's saved edge.
   const effectiveEdges = React.useMemo(() => {
     if (!evaluatedEdges || evaluatedEdges.length === 0) return layout.edges;
     const userMap = new Map(layout.edges.map((e) => [e.id, e]));
-    return evaluatedEdges.map((de) => userMap.get(de.id) ?? de);
+    return evaluatedEdges.map((de) => {
+      const saved = userMap.get(de.id);
+      if (!saved) return de;
+      return {
+        ...de, // keep computed lengthInches and label from preview
+        type: saved.type,
+        hasBacksplash: saved.hasBacksplash,
+      };
+    });
   }, [evaluatedEdges, layout.edges]);
 
   const updateEdge = (edgeId: string, updates: Partial<EdgeConfig>) => {
@@ -57,13 +65,27 @@ export const DimensionEditor: React.FC<DimensionEditorProps> = ({
       const defaultEdges = evaluatedEdges && evaluatedEdges.length > 0 ? evaluatedEdges : [];
       const userMap = new Map(prevLayout.edges.map((e) => [e.id, e]));
 
-      const baseEdges = defaultEdges.length > 0
-        ? defaultEdges.map((de) => userMap.get(de.id) ?? de)
-        : prevLayout.edges;
+      const baseEdges =
+        defaultEdges.length > 0
+          ? defaultEdges.map((de) => {
+              const saved = userMap.get(de.id);
+              if (!saved) return de;
+              return {
+                ...de, // keep computed length and label from preview
+                type: saved.type,
+                hasBacksplash: saved.hasBacksplash,
+              };
+            })
+          : prevLayout.edges;
 
       const updatedEdges = baseEdges.map((e) => {
         if (e.id === edgeId) {
-          return { ...e, ...updates };
+          const nextType = updates.type ?? e.type;
+          return {
+            ...e, // keep computed length and label from preview
+            ...updates,
+            hasBacksplash: nextType === 'Wall' ? (updates.hasBacksplash ?? e.hasBacksplash) : false,
+          };
         }
         return e;
       });

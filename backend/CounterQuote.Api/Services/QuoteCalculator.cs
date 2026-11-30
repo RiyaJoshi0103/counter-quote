@@ -90,9 +90,9 @@ public static class QuoteCalculator
             result.LineItems.Add(new QuoteLineItem
             {
                 Category = "Corners",
-                Description = "Radius Outside Corners",
+                Description = geometry.RadiusCornerCount == 1 ? "Radius Outside Corner" : "Radius Outside Corners",
                 Quantity = geometry.RadiusCornerCount,
-                Unit = "corner",
+                Unit = geometry.RadiusCornerCount == 1 ? "corner" : "corners",
                 UnitRate = config.RadiusCornerRate,
                 Amount = cornerAmount
             });
@@ -133,9 +133,9 @@ public static class QuoteCalculator
             result.LineItems.Add(new QuoteLineItem
             {
                 Category = "Cutouts",
-                Description = "Additional Faucet Hole Core Drilling",
+                Description = extraHoles == 1 ? "Additional Faucet Hole Core Drilling" : "Additional Faucet Holes Core Drilling",
                 Quantity = extraHoles,
-                Unit = "hole",
+                Unit = extraHoles == 1 ? "hole" : "holes",
                 UnitRate = config.AdditionalFaucetHoleRate,
                 Amount = faucetAmount
             });

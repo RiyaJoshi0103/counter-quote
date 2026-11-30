@@ -6,7 +6,10 @@ function getShapeBadge(layoutJson: string) {
   if (!layoutJson) return 'Rectangle';
   try {
     const parsed = JSON.parse(layoutJson);
-    return parsed.shape || 'Rectangle';
+    const shape = parsed.shape || parsed.Shape || 'Rectangle';
+    if (/^l/i.test(shape)) return 'L-Shape';
+    if (/^u/i.test(shape)) return 'U-Shape';
+    return 'Rectangle';
   } catch {
     return 'Rectangle';
   }
