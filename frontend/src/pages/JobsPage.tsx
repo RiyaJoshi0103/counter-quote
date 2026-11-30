@@ -30,15 +30,15 @@ export function JobsPage() {
       </div>
 
       <div className="card table-card">
-        <table>
+        <table className="jobs-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Customer</th>
-              <th>Material</th>
-              <th>Shape</th>
-              <th>Total Quote</th>
-              <th>Created</th>
+              <th className="col-id">#</th>
+              <th className="col-customer">Customer</th>
+              <th className="col-material">Material</th>
+              <th className="col-shape">Shape</th>
+              <th className="col-price">Total Quote</th>
+              <th className="col-date">Created</th>
             </tr>
           </thead>
           <tbody>
@@ -51,26 +51,26 @@ export function JobsPage() {
             ) : (
               jobs.map((job: Job) => (
                 <tr key={job.id} className="clickable-row">
-                  <td>
+                  <td className="col-id">
                     <Link to={`/jobs/${job.id}`} className="job-id-link">
                       #{job.id}
                     </Link>
                   </td>
-                  <td>
+                  <td className="col-customer">
                     <Link to={`/jobs/${job.id}`} className="job-name-link">
                       <strong>{job.customerName}</strong>
                     </Link>
                   </td>
-                  <td>
+                  <td className="col-material">
                     <span className="material-tag">{job.material || 'Granite'}</span>
                   </td>
-                  <td>
+                  <td className="col-shape">
                     <span className="shape-badge">{getShapeBadge(job.layoutJson)}</span>
                   </td>
-                  <td className="price-cell">
+                  <td className="col-price price-cell">
                     <strong>{formatMoney(job.quoteTotal || 0)}</strong>
                   </td>
-                  <td className="date-cell">
+                  <td className="col-date date-cell">
                     {job.createdDate
                       ? new Date(job.createdDate).toLocaleDateString(undefined, {
                           month: 'short',

@@ -31,8 +31,8 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
       for (const entry of entries) {
         const width = entry.contentRect.width;
         if (width > 0) {
-          // Dynamic responsive height matching aspect ratio and viewport
-          const dynamicHeight = Math.max(280, Math.min(520, Math.round(width * 0.58)));
+          // Responsive dynamic height
+          const dynamicHeight = Math.max(260, Math.min(520, Math.round(width * 0.58)));
           setContainerSize({
             width: Math.round(width),
             height: dynamicHeight,
@@ -92,7 +92,7 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
       badgeText = `${Math.round(edge.lengthInches * 10) / 10}" Joined`;
     }
 
-    const badgeWidth = Math.max(54, badgeText.length * 8 + 16);
+    const badgeWidth = Math.max(50, badgeText.length * 8 + 14);
     const badgeHeight = 24;
 
     return {
@@ -109,21 +109,21 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
   });
 
   // Calculate exact clearance required on each side so badges never clip outside viewBox
-  let leftClearance = 60;
-  let rightClearance = 60;
-  let topClearance = 44;
-  let bottomClearance = 44;
+  let leftClearance = 55;
+  let rightClearance = 55;
+  let topClearance = 42;
+  let bottomClearance = 42;
 
   for (const m of edgeMeta) {
     if (m.normX < -0.4) {
-      leftClearance = Math.max(leftClearance, m.badgeWidth + 24);
+      leftClearance = Math.max(leftClearance, m.badgeWidth + 20);
     } else if (m.normX > 0.4) {
-      rightClearance = Math.max(rightClearance, m.badgeWidth + 24);
+      rightClearance = Math.max(rightClearance, m.badgeWidth + 20);
     }
     if (m.normY < -0.4) {
-      topClearance = Math.max(topClearance, m.badgeHeight + 22);
+      topClearance = Math.max(topClearance, m.badgeHeight + 20);
     } else if (m.normY > 0.4) {
-      bottomClearance = Math.max(bottomClearance, m.badgeHeight + 22);
+      bottomClearance = Math.max(bottomClearance, m.badgeHeight + 20);
     }
   }
 
@@ -162,7 +162,24 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
     let labelX = midX;
     let labelY = midY;
 
-    if (isVertical) {
+    // Special staggering for U-shape inner cavity to prevent label collisions on mobile
+    const isUShape = layout.shape === 'UShape';
+    const isUInnerBack = isUShape && m.edge.id.includes('back-inner');
+    const isULeftInner = isUShape && m.edge.id.includes('left-inner');
+    const isURightInner = isUShape && m.edge.id.includes('right-inner');
+
+    if (isUInnerBack) {
+      labelX = midX;
+      labelY = midY + m.badgeHeight / 2 + 8;
+    } else if (isULeftInner) {
+      // Position at 35% down the left inner run
+      labelX = midX + m.badgeWidth / 2 + 10;
+      labelY = p1.y + (p2.y - p1.y) * 0.35;
+    } else if (isURightInner) {
+      // Position at 75% down the right inner run (p2 is top, p1 is bottom)
+      labelX = midX - (m.badgeWidth / 2 + 10);
+      labelY = p2.y + (p1.y - p2.y) * 0.75;
+    } else if (isVertical) {
       const clearance = 16;
       labelX = midX + Math.sign(m.normX) * (m.badgeWidth / 2 + clearance);
       labelY = midY;
@@ -279,9 +296,18 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
       }
     : null;
 
-  // Hide cutout names that don't fit inside the cutout shape
-  const showSinkName = sinkScreen !== null && sinkScreen.w >= 64 && sinkScreen.h >= 36;
-  const showCooktopName = cooktopScreen !== null && cooktopScreen.w >= 60 && cooktopScreen.h >= 38;
+  // 3. Hide the sink name and cooktop name when it doesn't fit (e.g. at 390px viewport)
+  const showSinkName =
+    sinkScreen !== null &&
+    CANVAS_W >= 460 &&
+    sinkScreen.w >= 68 &&
+    sinkScreen.h >= 38;
+
+  const showCooktopName =
+    cooktopScreen !== null &&
+    CANVAS_W >= 460 &&
+    cooktopScreen.w >= 64 &&
+    cooktopScreen.h >= 38;
 
   // Legend logic: show Joined only when used
   const hasJoined = geometry.edges.some((e) => e.type === 'Joined');

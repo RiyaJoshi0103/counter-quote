@@ -39,12 +39,29 @@ export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
 
   return (
     <div className="quote-breakdown-card">
+      {/* 1. Total + Save directly at the top of the quote card */}
       <div className="quote-header">
-        <h2>Itemized Quote</h2>
-        {/* Subtle pill indicating current state */}
-        <span className={`quote-status-pill ${hasUnsavedChanges ? 'unsaved' : 'saved'}`}>
-          {hasUnsavedChanges ? 'Unsaved edits' : 'Up to date'}
-        </span>
+        <div className="quote-header-title-row">
+          <h2>Itemized Quote</h2>
+          <span className={`quote-status-pill ${hasUnsavedChanges ? 'unsaved' : 'saved'}`}>
+            {hasUnsavedChanges ? 'Unsaved edits' : '✓ Saved'}
+          </span>
+        </div>
+
+        <div className="quote-top-action-bar">
+          <div className="quote-total-group">
+            <span className="total-label">Total Price</span>
+            <span className="total-value">{formatMoney(quote?.total ?? 0)}</span>
+          </div>
+          <button
+            type="button"
+            className={`button save-button ${hasUnsavedChanges ? 'unsaved' : 'saved'}`}
+            onClick={onSave}
+            disabled={isSaving || !quote}
+          >
+            {isSaving ? 'Saving…' : hasUnsavedChanges ? 'Save Changes' : '✓ Saved'}
+          </button>
+        </div>
       </div>
 
       {/* Saved total vs current rate difference banner */}
@@ -104,26 +121,10 @@ export const QuoteBreakdown: React.FC<QuoteBreakdownProps> = ({
             </table>
           </div>
 
-          {/* Subtotal line */}
+          {/* Subtotal row */}
           <div className="quote-subtotal-row">
             <span>Subtotal</span>
             <span>{formatMoney(quote.subtotal)}</span>
-          </div>
-
-          {/* Persistent Sticky Quote Footer: Total and Save button stay visible */}
-          <div className="quote-footer-bar">
-            <div className="quote-total-group">
-              <span className="total-label">Total Price</span>
-              <span className="total-value">{formatMoney(quote.total)}</span>
-            </div>
-            <button
-              type="button"
-              className={`button save-button ${hasUnsavedChanges ? 'unsaved' : 'saved'}`}
-              onClick={onSave}
-              disabled={isSaving || !quote}
-            >
-              {isSaving ? 'Saving…' : hasUnsavedChanges ? 'Save Changes' : '✓ Saved'}
-            </button>
           </div>
 
           {/* Collapsible Rates Snapshot */}
