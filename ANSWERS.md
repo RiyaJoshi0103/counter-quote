@@ -95,6 +95,6 @@ Pricing strictly follows the provided domain specifications and configurable sam
 
 ## Screenshots
 
-- `screenshots/rectangle.png`: Rectangle counter with sink + cooktop, outward labels, and itemized quote.
-- `screenshots/l-shape.png`: L-Shape counter with sink on main leg, cooktop on return leg, backsplash, and radius corners.
-- `screenshots/u-shape.png`: U-Shape counter with sink on back leg, cooktop on left leg, outward labels in the opening, and quote breakdown.
+- `screenshots/l-desktop.png`: L-Shape counter with sink on main leg, cooktop on return leg, backsplash, and radius corners on desktop.
+- `screenshots/u-desktop.png`: U-Shape counter with sink on back leg, cooktop on left leg, outward labels in opening, and top Total/Save quote card.
+- `screenshots/u-mobile.png`: U-Shape counter at 390px mobile viewport with non-overlapping staggered inner labels and hidden sink text.
