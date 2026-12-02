@@ -21,10 +21,16 @@ body {
   margin: 0;
   padding: 0;
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
   min-width: 0;
   overflow-x: hidden;
   background: #f8fafc;
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 main {
@@ -42,6 +48,12 @@ main {
   }
   .app-header {
     padding: 10px 14px;
+  }
+  .card,
+  .canvas-card,
+  .editor-card,
+  .quote-breakdown-card {
+    padding: 12px;
   }
 }
 
@@ -80,13 +92,94 @@ a:hover {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 12px 24px;
   background: #0f172a;
   color: #fff;
   border-bottom: 1px solid #1e293b;
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
   box-sizing: border-box;
+}
+
+.app-title {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.app-title:hover {
+  text-decoration: none;
+}
+
+.button {
+  background: var(--primary);
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--primary-hover);
+  text-decoration: none;
+}
+
+.button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Card base */
+.card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  min-width: 0;
+  width: 100%;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f1f5f9;
+  min-width: 0;
+}
+
+.card-badge {
+  background: #eff6ff;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.card-subtitle {
+  font-size: 12px;
+  color: #64748b;
+  min-width: 0;
+  word-break: break-word;
 }
 
 .jobs-container {
@@ -234,7 +327,6 @@ td {
   .col-customer {
     flex: 1 1 0%;
     min-width: 0;
-    max-width: calc(100% - 150px);
     padding: 0 8px 0 0;
     border: none;
     font-size: 13.5px;
@@ -256,15 +348,20 @@ td {
     padding: 0 6px;
     border: none;
     flex-shrink: 0;
-    width: 68px;
+    width: auto;
     text-align: center;
+  }
+
+  .shape-badge {
+    white-space: nowrap;
   }
 
   .col-price {
     padding: 0;
     border: none;
     flex-shrink: 0;
-    width: 76px;
+    min-width: 72px;
+    width: auto;
     text-align: right;
     font-size: 13px;
     font-weight: 700;
@@ -299,6 +396,15 @@ td {
   border: 1px solid #cbd5e1;
   border-radius: 6px;
   background: #fff;
+  width: 100%;
+  min-width: 0;
+}
+
+.form-card input:focus,
+.form-card select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
 }
 
 .shape-cards-grid {
@@ -655,12 +761,16 @@ td {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+  width: 100%;
 }
 
 .edge-selector-control {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  width: 100%;
 }
 
 .field-label {
@@ -673,6 +783,8 @@ td {
 
 .edge-dropdown {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 8px 12px;
   font-size: 13px;
   font-weight: 500;
@@ -710,6 +822,8 @@ td {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   font-size: 13.5px;
   color: #831843;
 }
@@ -866,6 +980,12 @@ td {
   min-width: 0;
 }
 
+@media (max-width: 480px) {
+  .dimension-inputs-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .dimension-inputs-grid label {
   display: flex;
   flex-direction: column;
@@ -970,6 +1090,8 @@ td {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   background: #f8fafc;
   padding: 10px 14px;
   border-radius: 8px;
@@ -1082,12 +1204,29 @@ td {
 .item-name {
   font-weight: 600;
   color: #1e293b;
+  word-break: break-word;
 }
 
 .item-category {
   font-size: 10px;
   color: #94a3b8;
   text-transform: uppercase;
+}
+
+@media (max-width: 600px) {
+  .quote-table th,
+  .quote-table td {
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+  .quote-table th:first-child,
+  .quote-table td:first-child {
+    padding-left: 0;
+  }
+  .quote-table th:last-child,
+  .quote-table td:last-child {
+    padding-right: 0;
+  }
 }
 
 .qty-col {
@@ -1162,6 +1301,7 @@ td {
   padding: 4px 6px;
   font-size: 11.5px;
   border-bottom: 1px solid #f1f5f9;
+  word-break: break-word;
 }
 
 .rate-value {

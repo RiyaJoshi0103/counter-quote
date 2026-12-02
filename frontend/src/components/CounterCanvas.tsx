@@ -32,7 +32,7 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
         const width = entry.contentRect.width;
         if (width > 0) {
           // Responsive dynamic height
-          const dynamicHeight = Math.max(260, Math.min(520, Math.round(width * 0.58)));
+          const dynamicHeight = Math.max(280, Math.min(520, Math.round(width * 0.58)));
           setContainerSize({
             width: Math.round(width),
             height: dynamicHeight,
@@ -92,8 +92,9 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
       badgeText = `${Math.round(edge.lengthInches * 10) / 10}" Joined`;
     }
 
-    const badgeWidth = Math.max(50, badgeText.length * 8 + 14);
-    const badgeHeight = 24;
+    const isCompact = CANVAS_W < 460;
+    const badgeWidth = Math.max(isCompact ? 44 : 50, badgeText.length * (isCompact ? 7.4 : 8) + (isCompact ? 12 : 14));
+    const badgeHeight = isCompact ? 22 : 24;
 
     return {
       edge,
@@ -109,6 +110,7 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
   });
 
   // Calculate exact clearance required on each side so badges never clip outside viewBox
+  const edgeClearancePad = CANVAS_W < 460 ? 15 : 20;
   let leftClearance = 55;
   let rightClearance = 55;
   let topClearance = 42;
@@ -116,14 +118,14 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
 
   for (const m of edgeMeta) {
     if (m.normX < -0.4) {
-      leftClearance = Math.max(leftClearance, m.badgeWidth + 20);
+      leftClearance = Math.max(leftClearance, m.badgeWidth + edgeClearancePad);
     } else if (m.normX > 0.4) {
-      rightClearance = Math.max(rightClearance, m.badgeWidth + 20);
+      rightClearance = Math.max(rightClearance, m.badgeWidth + edgeClearancePad);
     }
     if (m.normY < -0.4) {
-      topClearance = Math.max(topClearance, m.badgeHeight + 20);
+      topClearance = Math.max(topClearance, m.badgeHeight + edgeClearancePad);
     } else if (m.normY > 0.4) {
-      bottomClearance = Math.max(bottomClearance, m.badgeHeight + 20);
+      bottomClearance = Math.max(bottomClearance, m.badgeHeight + edgeClearancePad);
     }
   }
 
@@ -149,6 +151,56 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
   }));
   const polygonPointsStr = screenPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
+  // Precompute non-overlapping Y positions for U-shape inner cavity labels
+  const uInnerYMap = new Map<string, number>();
+  if (layout.shape === 'UShape') {
+    const backIdx = edgeMeta.findIndex((m) => m.edge.id.includes('back-inner'));
+    const leftIdx = edgeMeta.findIndex((m) => m.edge.id.includes('left-inner'));
+    const rightIdx = edgeMeta.findIndex((m) => m.edge.id.includes('right-inner'));
+
+    if (backIdx !== -1 && leftIdx !== -1 && rightIdx !== -1) {
+      const backM = edgeMeta[backIdx];
+      const leftM = edgeMeta[leftIdx];
+      const rightM = edgeMeta[rightIdx];
+
+      const backP1 = screenPoints[backIdx % screenPoints.length];
+      const leftP1 = screenPoints[leftIdx % screenPoints.length];
+      const leftP2 = screenPoints[(leftIdx + 1) % screenPoints.length];
+      const rightP1 = screenPoints[rightIdx % screenPoints.length];
+      const rightP2 = screenPoints[(rightIdx + 1) % screenPoints.length];
+
+      const yTop = backP1.y;
+      const cavityWidthPx = Math.abs(rightP1.x - leftP1.x);
+      const leftInnerLenPx = Math.abs(leftP2.y - leftP1.y);
+      const rightInnerLenPx = Math.abs(rightP1.y - rightP2.y);
+
+      const backY = yTop + backM.badgeHeight / 2 + 6;
+      const backBottom = yTop + backM.badgeHeight + 6;
+      uInnerYMap.set(backM.edge.id, backY);
+
+      const fitsSideBySide = cavityWidthPx >= leftM.badgeWidth + rightM.badgeWidth + 32;
+      if (fitsSideBySide) {
+        uInnerYMap.set(
+          leftM.edge.id,
+          Math.max(backBottom + 8 + leftM.badgeHeight / 2, yTop + leftInnerLenPx * 0.48)
+        );
+        uInnerYMap.set(
+          rightM.edge.id,
+          Math.max(backBottom + 8 + rightM.badgeHeight / 2, yTop + rightInnerLenPx * 0.68)
+        );
+      } else {
+        // Stack shorter inner leg above longer inner leg with crisp vertical gap
+        const shorterFirst = rightInnerLenPx <= leftInnerLenPx;
+        const firstM = shorterFirst ? rightM : leftM;
+        const secondM = shorterFirst ? leftM : rightM;
+        const row1Y = backBottom + 6 + firstM.badgeHeight / 2;
+        const row2Y = row1Y + firstM.badgeHeight / 2 + 6 + secondM.badgeHeight / 2;
+        uInnerYMap.set(firstM.edge.id, row1Y);
+        uInnerYMap.set(secondM.edge.id, row2Y);
+      }
+    }
+  }
+
   // Compute final screen positions for edges and badges
   const edgesWithCoords = edgeMeta.map((m, index) => {
     const p1 = screenPoints[index % screenPoints.length];
@@ -167,24 +219,23 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
     const isUInnerBack = isUShape && m.edge.id.includes('back-inner');
     const isULeftInner = isUShape && m.edge.id.includes('left-inner');
     const isURightInner = isUShape && m.edge.id.includes('right-inner');
+    const innerPadX = CANVAS_W < 460 ? 8 : 10;
 
     if (isUInnerBack) {
       labelX = midX;
-      labelY = midY + m.badgeHeight / 2 + 8;
+      labelY = uInnerYMap.get(m.edge.id) ?? (midY + m.badgeHeight / 2 + 6);
     } else if (isULeftInner) {
-      // Position at 35% down the left inner run
-      labelX = midX + m.badgeWidth / 2 + 10;
-      labelY = p1.y + (p2.y - p1.y) * 0.35;
+      labelX = midX + m.badgeWidth / 2 + innerPadX;
+      labelY = uInnerYMap.get(m.edge.id) ?? (p1.y + (p2.y - p1.y) * 0.48);
     } else if (isURightInner) {
-      // Position at 75% down the right inner run (p2 is top, p1 is bottom)
-      labelX = midX - (m.badgeWidth / 2 + 10);
-      labelY = p2.y + (p1.y - p2.y) * 0.75;
+      labelX = midX - (m.badgeWidth / 2 + innerPadX);
+      labelY = uInnerYMap.get(m.edge.id) ?? (p2.y + (p1.y - p2.y) * 0.68);
     } else if (isVertical) {
-      const clearance = 16;
+      const clearance = CANVAS_W < 460 ? 12 : 16;
       labelX = midX + Math.sign(m.normX) * (m.badgeWidth / 2 + clearance);
       labelY = midY;
     } else if (isHorizontal) {
-      const clearance = 14;
+      const clearance = CANVAS_W < 460 ? 12 : 14;
       labelX = midX;
       labelY = midY + Math.sign(m.normY) * (m.badgeHeight / 2 + clearance);
     } else {
