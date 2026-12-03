@@ -49,23 +49,44 @@ public static class QuoteCalculator
             Amount = materialAmount
         });
 
-        // 2. Edge Profile Line Item: Do not round linear feet before multiplying; round line to cents
-        string edgeProfile = string.IsNullOrWhiteSpace(layout.EdgeProfile) ? "Eased" : layout.EdgeProfile;
-        if (!config.EdgeProfileRatesPerLinearFoot.TryGetValue(edgeProfile, out var edgeRate))
+        // 2. Edge Profile Line Items: Group finished edges by effective profile; do not round linear feet before multiplying
+        string edgeProfileInput = string.IsNullOrWhiteSpace(layout.EdgeProfile) ? "Eased" : layout.EdgeProfile;
+        var (edgeProfile, edgeRate) = ResolveEdgeProfile(edgeProfileInput, config);
+
+        var finishedEdges = geometry.Edges.Where(e => e.Type == EdgeType.Finished).ToList();
+        if (finishedEdges.Count == 0)
         {
-            throw new ArgumentException($"Unknown edge profile '{edgeProfile}'. Available profiles: {string.Join(", ", config.EdgeProfileRatesPerLinearFoot.Keys)}.");
+            result.LineItems.Add(new QuoteLineItem
+            {
+                Category = "Edge",
+                Description = $"{edgeProfile} Edge Profile (0 in)",
+                Quantity = 0m,
+                Unit = "ln ft",
+                UnitRate = edgeRate,
+                Amount = 0.00m
+            });
         }
-        decimal finishedLinearFeet = (decimal)(geometry.FinishedEdgeInches / 12.0);
-        decimal edgeAmount = Math.Round(finishedLinearFeet * edgeRate, 2, MidpointRounding.AwayFromZero);
-        result.LineItems.Add(new QuoteLineItem
+        else
         {
-            Category = "Edge",
-            Description = $"{edgeProfile} Edge Profile ({geometry.FinishedEdgeInches:0.#} in)",
-            Quantity = Math.Round(finishedLinearFeet, 2),
-            Unit = "ln ft",
-            UnitRate = edgeRate,
-            Amount = edgeAmount
-        });
+            foreach (var group in finishedEdges.GroupBy(
+                e => ResolveEdgeProfile(string.IsNullOrWhiteSpace(e.EdgeProfile) ? edgeProfile : e.EdgeProfile, config).Profile,
+                StringComparer.OrdinalIgnoreCase))
+            {
+                var (groupProfile, groupRate) = ResolveEdgeProfile(group.Key, config);
+                double groupInches = group.Sum(e => e.LengthInches);
+                decimal finishedLinearFeet = (decimal)(groupInches / 12.0);
+                decimal edgeAmount = Math.Round(finishedLinearFeet * groupRate, 2, MidpointRounding.AwayFromZero);
+                result.LineItems.Add(new QuoteLineItem
+                {
+                    Category = "Edge",
+                    Description = $"{groupProfile} Edge Profile ({groupInches:0.#} in)",
+                    Quantity = Math.Round(finishedLinearFeet, 2),
+                    Unit = "ln ft",
+                    UnitRate = groupRate,
+                    Amount = edgeAmount
+                });
+            }
+        }
 
         // 3. Backsplash (4-inch on wall edges with backsplash enabled)
         if (geometry.BacksplashInches > 0)
@@ -99,33 +120,38 @@ public static class QuoteCalculator
         }
 
         // 5. Cutouts: Sinks
-        if (string.Equals(layout.Cutouts.SinkType, "Undermount", StringComparison.OrdinalIgnoreCase))
+        switch (layout.Cutouts.SinkType)
         {
-            result.LineItems.Add(new QuoteLineItem
-            {
-                Category = "Cutouts",
-                Description = "Undermount Sink Cutout & Edge Polish",
-                Quantity = 1,
-                Unit = "cutout",
-                UnitRate = config.UndermountSinkRate,
-                Amount = config.UndermountSinkRate
-            });
-        }
-        else if (string.Equals(layout.Cutouts.SinkType, "DropIn", StringComparison.OrdinalIgnoreCase))
-        {
-            result.LineItems.Add(new QuoteLineItem
-            {
-                Category = "Cutouts",
-                Description = "Drop-in Sink Cutout",
-                Quantity = 1,
-                Unit = "cutout",
-                UnitRate = config.DropInSinkRate,
-                Amount = config.DropInSinkRate
-            });
+            case SinkType.Undermount:
+                result.LineItems.Add(new QuoteLineItem
+                {
+                    Category = "Cutouts",
+                    Description = "Undermount Sink Cutout & Edge Polish",
+                    Quantity = 1,
+                    Unit = "cutout",
+                    UnitRate = config.UndermountSinkRate,
+                    Amount = config.UndermountSinkRate
+                });
+                break;
+            case SinkType.DropIn:
+                result.LineItems.Add(new QuoteLineItem
+                {
+                    Category = "Cutouts",
+                    Description = "Drop-in Sink Cutout",
+                    Quantity = 1,
+                    Unit = "cutout",
+                    UnitRate = config.DropInSinkRate,
+                    Amount = config.DropInSinkRate
+                });
+                break;
+            case SinkType.None:
+                break;
+            default:
+                throw new ArgumentException($"Invalid sink type '{layout.Cutouts.SinkType}'. Valid options: None, Undermount, DropIn.");
         }
 
         // Faucet Holes: only charged when a sink is present (1st included free, additional holes charged)
-        bool hasSink = !string.Equals(layout.Cutouts.SinkType, "None", StringComparison.OrdinalIgnoreCase);
+        bool hasSink = layout.Cutouts.SinkType != SinkType.None;
         if (hasSink && layout.Cutouts.FaucetHoles > 1)
         {
             int extraHoles = layout.Cutouts.FaucetHoles - 1;
@@ -182,5 +208,16 @@ public static class QuoteCalculator
         result.RatesUsed["MinimumJobCharge"] = $"${config.MinimumJobCharge:0.00}";
 
         return result;
+    }
+
+    private static (string Profile, decimal Rate) ResolveEdgeProfile(string profileName, QuotePricingConfig config)
+    {
+        foreach (var kvp in config.EdgeProfileRatesPerLinearFoot)
+        {
+            if (string.Equals(kvp.Key, profileName, StringComparison.OrdinalIgnoreCase))
+                return (kvp.Key, kvp.Value);
+        }
+
+        throw new ArgumentException($"Unknown edge profile '{profileName}'. Available profiles: {string.Join(", ", config.EdgeProfileRatesPerLinearFoot.Keys)}.");
     }
 }

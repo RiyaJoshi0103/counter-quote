@@ -257,10 +257,11 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
     };
   });
 
-  // Calculate cutouts in counter inches then convert to screen space
-  let sinkPos: { x: number; y: number; w: number; h: number } | null = null;
-  let cooktopPos: { x: number; y: number; w: number; h: number } | null = null;
+  // Use server-evaluated cutout placements when available, falling back to local calculation
+  let sinkPos: { x: number; y: number; w: number; h: number } | null = geometry.sinkPlacement ?? null;
+  let cooktopPos: { x: number; y: number; w: number; h: number } | null = geometry.cooktopPlacement ?? null;
 
+  if (!sinkPos && !cooktopPos && (layout.cutouts.sinkType !== 'None' || layout.cutouts.hasCooktop)) {
   if (layout.shape === 'Rectangle') {
     const l = layout.dimensions.length;
     const d = layout.dimensions.depth;
@@ -326,6 +327,7 @@ export const CounterCanvas: React.FC<CounterCanvasProps> = ({
         h: Math.min(22, availLeft * 0.55),
       };
     }
+  }
   }
 
   // Convert cutouts to screen pixels

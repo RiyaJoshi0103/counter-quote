@@ -62,7 +62,7 @@ public class JobsControllerTests : IDisposable
             Shape = ShapeType.Rectangle,
             Dimensions = new CounterDimensions { Length = 84.0, Depth = 36.0 },
             EdgeProfile = "Bevel",
-            Cutouts = new CutoutConfig { SinkType = "Undermount" },
+            Cutouts = new CutoutConfig { SinkType = SinkType.Undermount },
             Edges = new List<EdgeConfig>
             {
                 new() { Id = "rect-back", Type = EdgeType.Finished },
@@ -413,5 +413,96 @@ public class JobsControllerTests : IDisposable
         var readUJob = Assert.IsType<Job>(readU.Value);
         Assert.Equal("U-Shape Customer", readUJob.CustomerName);
         Assert.Contains("\"shape\":\"uShape\"", readUJob.LayoutJson, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("Undermont")]
+    [InlineData("Farmhouse")]
+    [InlineData("")]
+    public async Task Invalid_SinkType_Returns_BadRequest_On_Preview_And_Save(string invalidSinkType)
+    {
+        using AppDbContext db = CreateDb();
+        var controller = new JobsController(db);
+
+        string json = $$"""
+        {
+            "shape": "Rectangle",
+            "dimensions": { "length": 72, "depth": 25.5 },
+            "cutouts": {
+                "sinkType": "{{invalidSinkType}}",
+                "faucetHoles": 2,
+                "hasCooktop": false
+            }
+        }
+        """;
+
+        var previewResponse = controller.Preview(new PreviewRequest
+        {
+            Material = "Granite",
+            LayoutJson = json
+        });
+        var previewBad = Assert.IsType<BadRequestObjectResult>(previewResponse.Result);
+        Assert.Contains("None, Undermount, DropIn", previewBad.Value?.ToString());
+
+        var saveResponse = await controller.Create(new Job
+        {
+            CustomerName = "Invalid Sink Test",
+            Material = "Granite",
+            LayoutJson = json
+        });
+        var saveBad = Assert.IsType<BadRequestObjectResult>(saveResponse.Result);
+        Assert.Contains("None, Undermount, DropIn", saveBad.Value?.ToString());
+    }
+
+    [Theory]
+    [InlineData("none", "None", 0)]
+    [InlineData("undermount", "Undermount", 175)]
+    [InlineData("dropin", "DropIn", 90)]
+    public async Task Valid_SinkTypes_CaseInsensitive_Work_On_Preview_And_Save(
+        string inputSinkType,
+        string expectedSerializedSinkType,
+        decimal expectedSinkAmount)
+    {
+        using AppDbContext db = CreateDb();
+        var controller = new JobsController(db);
+
+        string json = $$"""
+        {
+            "shape": "Rectangle",
+            "dimensions": { "length": 72, "depth": 25.5 },
+            "cutouts": {
+                "sinkType": "{{inputSinkType}}",
+                "faucetHoles": 1,
+                "hasCooktop": false
+            }
+        }
+        """;
+
+        var previewResponse = controller.Preview(new PreviewRequest
+        {
+            Material = "Granite",
+            LayoutJson = json
+        });
+        var previewOk = Assert.IsType<OkObjectResult>(previewResponse.Result);
+        var quote = Assert.IsType<QuoteResult>(previewOk.Value);
+
+        if (expectedSinkAmount > 0)
+        {
+            Assert.Contains(quote.LineItems, li => li.Category == "Cutouts" && li.Amount == expectedSinkAmount);
+        }
+        else
+        {
+            Assert.DoesNotContain(quote.LineItems, li => li.Category == "Cutouts");
+        }
+
+        var createResponse = await controller.Create(new Job
+        {
+            CustomerName = "Valid Sink Test",
+            Material = "Granite",
+            LayoutJson = json
+        });
+        var created = Assert.IsType<CreatedAtActionResult>(createResponse.Result);
+        var savedJob = Assert.IsType<Job>(created.Value);
+        Assert.Contains($"\"sinkType\":\"{expectedSerializedSinkType}\"", savedJob.LayoutJson);
     }
 }

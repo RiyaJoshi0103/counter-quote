@@ -9,6 +9,6 @@ public static class JsonDefaults
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new SinkTypeJsonConverter(), new JsonStringEnumConverter() }
     };
 }

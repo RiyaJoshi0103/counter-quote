@@ -889,6 +889,14 @@ td {
   border-top: 1px dashed #f472b6;
 }
 
+.edge-profile-override {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+}
+
 .splash-toggle {
   font-size: 12px;
   font-weight: 600;

@@ -16,6 +16,7 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.PropertyNamingPolicy = JsonDefaults.Options.PropertyNamingPolicy;
         options.JsonSerializerOptions.PropertyNameCaseInsensitive = JsonDefaults.Options.PropertyNameCaseInsensitive;
+        options.JsonSerializerOptions.Converters.Add(new SinkTypeJsonConverter());
         options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
     });
 builder.Services.AddEndpointsApiExplorer();
@@ -35,7 +36,7 @@ using (var scope = app.Services.CreateScope())
             Shape = ShapeType.LShape,
             Dimensions = new CounterDimensions { MainLength = 108.0, MainDepth = 25.5, ReturnLength = 72.0, ReturnDepth = 25.5 },
             EdgeProfile = "Eased",
-            Cutouts = new CutoutConfig { SinkType = "Undermount", FaucetHoles = 2 }
+            Cutouts = new CutoutConfig { SinkType = SinkType.Undermount, FaucetHoles = 2 }
         };
         var kitchenQuote = QuoteCalculator.Calculate(kitchenLayout, "Granite");
 
@@ -44,7 +45,7 @@ using (var scope = app.Services.CreateScope())
             Shape = ShapeType.Rectangle,
             Dimensions = new CounterDimensions { Length = 60.0, Depth = 22.0 },
             EdgeProfile = "Bevel",
-            Cutouts = new CutoutConfig { SinkType = "Undermount", FaucetHoles = 1 }
+            Cutouts = new CutoutConfig { SinkType = SinkType.Undermount, FaucetHoles = 1 }
         };
         var bathQuote = QuoteCalculator.Calculate(bathLayout, "Quartz");
 

@@ -13,7 +13,7 @@ public class QuoteCalculatorTests
             Shape = ShapeType.Rectangle,
             Dimensions = new CounterDimensions { Length = 84.0, Depth = 36.0 },
             EdgeProfile = "Bevel",
-            Cutouts = new CutoutConfig { SinkType = "Undermount", FaucetHoles = 1, HasCooktop = false }
+            Cutouts = new CutoutConfig { SinkType = SinkType.Undermount, FaucetHoles = 1, HasCooktop = false }
         };
 
         // All 4 edges are finished (island)
@@ -62,7 +62,7 @@ public class QuoteCalculatorTests
                 ReturnDepth = 25.5
             },
             EdgeProfile = "Eased",
-            Cutouts = new CutoutConfig { SinkType = "Undermount", FaucetHoles = 2, HasCooktop = false }
+            Cutouts = new CutoutConfig { SinkType = SinkType.Undermount, FaucetHoles = 2, HasCooktop = false }
         };
 
         // Edges: back and return back wall are Wall edges; others are Finished
@@ -107,7 +107,7 @@ public class QuoteCalculatorTests
                 RightDepth = 36.0
             },
             EdgeProfile = "Ogee",
-            Cutouts = new CutoutConfig { SinkType = "Undermount", FaucetHoles = 1, HasCooktop = true }
+            Cutouts = new CutoutConfig { SinkType = SinkType.Undermount, FaucetHoles = 1, HasCooktop = true }
         };
 
         // Left outer (96") and Back outer (120") against walls; Right outer (84" peninsula) and all inside edges finished
@@ -268,7 +268,7 @@ public class QuoteCalculatorTests
             Shape = ShapeType.Rectangle,
             Dimensions = new CounterDimensions { Length = 60, Depth = 25 },
             EdgeProfile = "Eased",
-            Cutouts = new CutoutConfig { SinkType = "None", FaucetHoles = 4 }
+            Cutouts = new CutoutConfig { SinkType = SinkType.None, FaucetHoles = 4 }
         };
 
         var quote = QuoteCalculator.Calculate(layout, "Granite");
@@ -296,5 +296,98 @@ public class QuoteCalculatorTests
         };
 
         Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(layout, "Quartz"));
+    }
+
+    [Fact]
+    public void Unknown_SinkType_Enum_Throws_ArgumentException_Listing_Valid_Options()
+    {
+        var layout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60, Depth = 25 },
+            Cutouts = new CutoutConfig { SinkType = (SinkType)999, FaucetHoles = 2 }
+        };
+
+        var ex = Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(layout, "Granite"));
+        Assert.Contains("None", ex.Message);
+        Assert.Contains("Undermount", ex.Message);
+        Assert.Contains("DropIn", ex.Message);
+    }
+
+    [Fact]
+    public void DropIn_Sink_With_Extra_Faucet_Hole_Adds_Expected_Cutout_Charges()
+    {
+        var layout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60, Depth = 25 },
+            EdgeProfile = "Eased",
+            Cutouts = new CutoutConfig { SinkType = SinkType.DropIn, FaucetHoles = 2 }
+        };
+
+        var quote = QuoteCalculator.Calculate(layout, "Granite");
+        Assert.Contains(quote.LineItems, li => li.Description == "Drop-in Sink Cutout" && li.Amount == 90.00m);
+        Assert.Contains(quote.LineItems, li => li.Description.Contains("Faucet Hole") && li.Amount == 15.00m);
+    }
+
+    [Fact]
+    public void PerEdge_Profile_Overrides_Group_LineItems_And_Match_Default_When_Unset()
+    {
+        // Rectangle 60" x 24" (10 sq ft Granite = $500)
+        // Without overrides on Eased ($0/ln ft), edges = $0 -> Subtotal = $500, Total = $650 (minimum)
+        var baseLayout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60.0, Depth = 24.0 },
+            EdgeProfile = "Eased"
+        };
+        var baseQuote = QuoteCalculator.Calculate(baseLayout, "Granite");
+        Assert.Single(baseQuote.LineItems, li => li.Category == "Edge");
+        Assert.Equal(500.00m, baseQuote.Subtotal);
+        Assert.Equal(650.00m, baseQuote.Total);
+
+        // With overrides: Front (60" = 5 ln ft) = Ogee ($25/ft = $125),
+        // Right (24" = 2 ln ft) = Bevel ($12/ft = $24),
+        // Back (60") & Left (24") = null -> fallback Eased ($0/ft = $0)
+        var mixedLayout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60.0, Depth = 24.0 },
+            EdgeProfile = "Eased",
+            Edges = new List<EdgeConfig>
+            {
+                new() { Id = "rect-back", Type = EdgeType.Finished, EdgeProfile = null },
+                new() { Id = "rect-right", Type = EdgeType.Finished, EdgeProfile = "Bevel" },
+                new() { Id = "rect-front", Type = EdgeType.Finished, EdgeProfile = "Ogee" },
+                new() { Id = "rect-left", Type = EdgeType.Finished, EdgeProfile = null }
+            }
+        };
+
+        var mixedQuote = QuoteCalculator.Calculate(mixedLayout, "Granite");
+        var edgeItems = mixedQuote.LineItems.Where(li => li.Category == "Edge").ToList();
+        Assert.Equal(3, edgeItems.Count);
+        Assert.Contains(edgeItems, li => li.Description == "Eased Edge Profile (84 in)" && li.Amount == 0.00m);
+        Assert.Contains(edgeItems, li => li.Description == "Bevel Edge Profile (24 in)" && li.Amount == 24.00m);
+        Assert.Contains(edgeItems, li => li.Description == "Ogee Edge Profile (60 in)" && li.Amount == 125.00m);
+        // Material 500 + 24 + 125 = 649.00 -> Minimum applies -> 650.00
+        Assert.Equal(649.00m, mixedQuote.Subtotal);
+        Assert.Equal(650.00m, mixedQuote.Total);
+    }
+
+    [Fact]
+    public void Unknown_PerEdge_Profile_Throws_ArgumentException()
+    {
+        var layout = new CounterLayout
+        {
+            Shape = ShapeType.Rectangle,
+            Dimensions = new CounterDimensions { Length = 60.0, Depth = 24.0 },
+            EdgeProfile = "Eased",
+            Edges = new List<EdgeConfig>
+            {
+                new() { Id = "rect-front", Type = EdgeType.Finished, EdgeProfile = "Waterfall" }
+            }
+        };
+
+        Assert.Throws<ArgumentException>(() => QuoteCalculator.Calculate(layout, "Granite"));
     }
 }

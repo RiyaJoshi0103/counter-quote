@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace CounterQuote.Api.Services;
@@ -25,6 +26,38 @@ public enum CornerType
     Radius
 }
 
+[JsonConverter(typeof(SinkTypeJsonConverter))]
+public enum SinkType
+{
+    None,
+    Undermount,
+    DropIn
+}
+
+public class SinkTypeJsonConverter : JsonConverter<SinkType>
+{
+    public override SinkType Read(ref Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            throw new JsonException("Invalid sink type. Valid options: None, Undermount, DropIn.");
+        }
+
+        string? value = reader.GetString();
+        if (Enum.TryParse<SinkType>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
+        {
+            return parsed;
+        }
+
+        throw new JsonException($"Invalid sink type '{value}'. Valid options: None, Undermount, DropIn.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, SinkType value, System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value.ToString());
+    }
+}
+
 public class EdgeConfig
 {
     public string Id { get; set; } = "";
@@ -32,6 +65,7 @@ public class EdgeConfig
     public double LengthInches { get; set; }
     public EdgeType Type { get; set; } = EdgeType.Finished;
     public bool HasBacksplash { get; set; }
+    public string? EdgeProfile { get; set; }
 }
 
 public class CornerConfig
@@ -57,7 +91,7 @@ public class Point2D
 
 public class CutoutConfig
 {
-    public string SinkType { get; set; } = "None"; // "None", "Undermount", "DropIn"
+    public SinkType SinkType { get; set; } = SinkType.None;
     public int FaucetHoles { get; set; } = 1;
     public bool HasCooktop { get; set; }
 }
@@ -122,9 +156,7 @@ public class CounterLayout
             throw new ArgumentException("Corner Id cannot be null or empty.");
 
         // Validate Cutouts
-        if (!string.Equals(Cutouts.SinkType, "None", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(Cutouts.SinkType, "Undermount", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(Cutouts.SinkType, "DropIn", StringComparison.OrdinalIgnoreCase))
+        if (!Enum.IsDefined(Cutouts.SinkType))
         {
             throw new ArgumentException($"Invalid sink type '{Cutouts.SinkType}'. Valid options: None, Undermount, DropIn.");
         }
@@ -197,6 +229,21 @@ public class CounterLayout
             new() { Id = "corner-bl", Label = "Bottom-Left", IsOutside = true, Type = CornerType.Square }
         };
         eval.Corners = SyncCorners(defaultCorners, Corners);
+
+        bool hasSink = Cutouts.SinkType != SinkType.None;
+        if (hasSink && Cutouts.HasCooktop)
+        {
+            eval.SinkPlacement = new CutoutPlacement(l * 0.28, d / 2.0, Math.Min(22.0, l * 0.3), Math.Min(14.0, d - 6.0));
+            eval.CooktopPlacement = new CutoutPlacement(l * 0.72, d / 2.0, Math.Min(22.0, l * 0.3), Math.Min(15.0, d - 6.0));
+        }
+        else if (hasSink)
+        {
+            eval.SinkPlacement = new CutoutPlacement(l / 2.0, d / 2.0, Math.Min(26.0, l * 0.5), Math.Min(15.0, d - 6.0));
+        }
+        else if (Cutouts.HasCooktop)
+        {
+            eval.CooktopPlacement = new CutoutPlacement(l / 2.0, d / 2.0, Math.Min(26.0, l * 0.5), Math.Min(15.0, d - 6.0));
+        }
     }
 
     private void EvaluateLShape(EvaluatedGeometry eval, QuotePricingConfig config)
@@ -261,6 +308,26 @@ public class CounterLayout
             new() { Id = "l-corner-return-far", Label = "Return Far Corner", IsOutside = true, Type = CornerType.Square }
         };
         eval.Corners = SyncCorners(defaultCorners, Corners);
+
+        if (Cutouts.SinkType != SinkType.None)
+        {
+            double availMain = mainL - returnD;
+            eval.SinkPlacement = new CutoutPlacement(
+                returnD + availMain * 0.5,
+                mainD / 2.0,
+                Math.Min(22.0, availMain * 0.55),
+                Math.Min(14.0, mainD - 6.0));
+        }
+
+        if (Cutouts.HasCooktop)
+        {
+            double availReturn = returnL - mainD;
+            eval.CooktopPlacement = new CutoutPlacement(
+                returnD / 2.0,
+                mainD + availReturn * 0.5,
+                Math.Min(14.0, returnD - 6.0),
+                Math.Min(22.0, availReturn * 0.55));
+        }
     }
 
     private void EvaluateUShape(EvaluatedGeometry eval, QuotePricingConfig config)
@@ -339,6 +406,26 @@ public class CounterLayout
             new() { Id = "u-corner-left-far", Label = "Left End Outer", IsOutside = true, Type = CornerType.Square }
         };
         eval.Corners = SyncCorners(defaultCorners, Corners);
+
+        if (Cutouts.SinkType != SinkType.None)
+        {
+            double availCenter = backL - leftD - rightD;
+            eval.SinkPlacement = new CutoutPlacement(
+                backL / 2.0,
+                backD / 2.0,
+                Math.Min(22.0, Math.Max(14.0, availCenter * 0.55)),
+                Math.Min(14.0, backD - 6.0));
+        }
+
+        if (Cutouts.HasCooktop)
+        {
+            double availLeft = leftL - backD;
+            eval.CooktopPlacement = new CutoutPlacement(
+                leftD / 2.0,
+                backD + availLeft * 0.5,
+                Math.Min(14.0, leftD - 7.0),
+                Math.Min(22.0, availLeft * 0.55));
+        }
     }
 
     private static void CheckSlabSize(string pieceName, double length, double width, QuotePricingConfig config, List<string> warnings)
@@ -361,14 +448,17 @@ public class CounterLayout
         {
             if (userMap.TryGetValue(def.Id, out var existing))
             {
-                // Preserve user choice of Type and HasBacksplash, keep computed length
+                // Preserve user choice of Type, HasBacksplash, and optional EdgeProfile override; keep computed length
                 result.Add(new EdgeConfig
                 {
                     Id = def.Id,
                     Label = def.Label,
                     LengthInches = def.LengthInches,
                     Type = existing.Type,
-                    HasBacksplash = existing.Type == EdgeType.Wall && existing.HasBacksplash
+                    HasBacksplash = existing.Type == EdgeType.Wall && existing.HasBacksplash,
+                    EdgeProfile = existing.Type == EdgeType.Finished && !string.IsNullOrWhiteSpace(existing.EdgeProfile)
+                        ? existing.EdgeProfile
+                        : null
                 });
             }
             else
@@ -407,6 +497,23 @@ public class CounterLayout
     }
 }
 
+public class CutoutPlacement
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double W { get; set; }
+    public double H { get; set; }
+
+    public CutoutPlacement() { }
+    public CutoutPlacement(double x, double y, double w, double h)
+    {
+        X = x;
+        Y = y;
+        W = w;
+        H = h;
+    }
+}
+
 public class EvaluatedGeometry
 {
     public double TotalSquareInches { get; set; }
@@ -415,6 +522,8 @@ public class EvaluatedGeometry
     public List<EdgeConfig> Edges { get; set; } = new();
     public List<CornerConfig> Corners { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
+    public CutoutPlacement? SinkPlacement { get; set; }
+    public CutoutPlacement? CooktopPlacement { get; set; }
 
     public double FinishedEdgeInches => Edges
         .Where(e => e.Type == EdgeType.Finished)

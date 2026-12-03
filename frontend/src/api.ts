@@ -13,6 +13,7 @@ export interface EdgeConfig {
   lengthInches: number;
   type: EdgeType;
   hasBacksplash: boolean;
+  edgeProfile?: string | null;
 }
 
 export interface CornerConfig {
@@ -52,6 +53,13 @@ export interface CounterLayout {
   cutouts: CutoutConfig;
 }
 
+export interface CutoutPlacement {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface EvaluatedGeometry {
   totalSquareInches: number;
   totalSquareFeet: number;
@@ -59,6 +67,8 @@ export interface EvaluatedGeometry {
   edges: EdgeConfig[];
   corners: CornerConfig[];
   warnings: string[];
+  sinkPlacement?: CutoutPlacement | null;
+  cooktopPlacement?: CutoutPlacement | null;
   finishedEdgeInches: number;
   backsplashInches: number;
   radiusCornerCount: number;

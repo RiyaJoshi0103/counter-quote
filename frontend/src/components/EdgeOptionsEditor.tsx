@@ -1,11 +1,14 @@
 import React from 'react';
 import type { EdgeConfig } from '../api';
 
+const EDGE_PROFILES = ['Eased', 'Bevel', 'Bullnose', 'Ogee'];
+
 interface EdgeOptionsEditorProps {
   selectedEdgeId: string | null;
   onSelectEdge: (id: string | null) => void;
   edges: EdgeConfig[];
   onUpdateEdge: (edgeId: string, updates: Partial<EdgeConfig>) => void;
+  jobEdgeProfile?: string;
 }
 
 export const EdgeOptionsEditor: React.FC<EdgeOptionsEditorProps> = ({
@@ -13,6 +16,7 @@ export const EdgeOptionsEditor: React.FC<EdgeOptionsEditorProps> = ({
   onSelectEdge,
   edges,
   onUpdateEdge,
+  jobEdgeProfile,
 }) => {
   const selectedEdge = edges.find((e) => e.id === selectedEdgeId);
 
@@ -37,6 +41,7 @@ export const EdgeOptionsEditor: React.FC<EdgeOptionsEditorProps> = ({
           {edges.map((e) => (
             <option key={e.id} value={e.id}>
               {e.label} ({Math.round(e.lengthInches * 10) / 10}&quot; &bull; {e.type}
+              {e.type === 'Finished' && e.edgeProfile ? ` (${e.edgeProfile})` : ''}
               {e.hasBacksplash ? ' + Backsplash' : ''})
             </option>
           ))}
@@ -94,6 +99,31 @@ export const EdgeOptionsEditor: React.FC<EdgeOptionsEditorProps> = ({
               Joined Surface
             </label>
           </div>
+
+          {selectedEdge.type === 'Finished' && (
+            <div className="edge-profile-override">
+              <label htmlFor={`edge-profile-${selectedEdge.id}`} className="field-label">
+                Edge Profile:
+              </label>
+              <select
+                id={`edge-profile-${selectedEdge.id}`}
+                className="edge-dropdown"
+                value={selectedEdge.edgeProfile ?? ''}
+                onChange={(e) =>
+                  onUpdateEdge(selectedEdge.id, { edgeProfile: e.target.value || null })
+                }
+              >
+                <option value="">
+                  {jobEdgeProfile ? `Same as job (${jobEdgeProfile})` : 'Same as job'}
+                </option>
+                {EDGE_PROFILES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {selectedEdge.type === 'Wall' && (
             <div className="splash-toggle-container">

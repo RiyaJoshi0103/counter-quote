@@ -168,6 +168,7 @@ export function JobPage() {
         ...de,
         type: saved.type,
         hasBacksplash: saved.hasBacksplash,
+        edgeProfile: saved.edgeProfile ?? null,
       };
     });
   }, [evaluatedGeometry, layout.edges]);
@@ -239,6 +240,7 @@ export function JobPage() {
                 ...de,
                 type: saved.type,
                 hasBacksplash: saved.hasBacksplash,
+                edgeProfile: saved.edgeProfile ?? null,
               };
             })
           : prevLayout.edges;
@@ -250,6 +252,12 @@ export function JobPage() {
             ...e,
             ...updates,
             hasBacksplash: nextType === 'Wall' ? (updates.hasBacksplash ?? e.hasBacksplash) : false,
+            edgeProfile:
+              nextType === 'Finished'
+                ? updates.edgeProfile !== undefined
+                  ? updates.edgeProfile
+                  : (e.edgeProfile ?? null)
+                : null,
           };
         }
         return e;
@@ -340,6 +348,7 @@ export function JobPage() {
             onSelectEdge={setSelectedEdgeId}
             edges={effectiveEdges}
             onUpdateEdge={handleEdgeUpdate}
+            jobEdgeProfile={layout.edgeProfile}
           />
         </div>
 
